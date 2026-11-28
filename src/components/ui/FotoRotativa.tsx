@@ -6,11 +6,14 @@ import { FotoFoco } from "./FotoFoco";
 
 // Só fotos dos atletas.
 export const FOTOS_PISTA: FotoSite[] = [
+  FOTOS.corridaParque,
   FOTOS.saltoCorrida,
+  FOTOS.corridaCidade,
   FOTOS.futebolConducao,
   FOTOS.revezamento,
   FOTOS.futebolDisputa,
   FOTOS.saltoAreia,
+  FOTOS.corridaFrente,
 ];
 
 // Fundo de fotos que vão se revezando com fade e um zoom lento. A primeira

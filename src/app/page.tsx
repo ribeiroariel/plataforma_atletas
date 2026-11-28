@@ -28,8 +28,20 @@ const PASSOS = [
 ];
 
 // Galeria da página inicial: atletas da equipe em prova e em jogo.
-// "caixa" define o tamanho de cada foto na grade (2 colunas no celular, 12 no computador).
+// "caixa" define o tamanho de cada foto na grade (2 colunas no celular, 12 no
+// computador). A ordem foi montada pra fechar as linhas nos dois tamanhos:
+// no celular, as fotos de meia largura vêm sempre em pares.
+const META = "aspect-[3/4]";
 const GALERIA = [
+  {
+    foto: FOTOS.corridaParque,
+    caixa: "col-span-2 aspect-[16/11] md:col-span-8 md:aspect-auto md:min-h-[30rem]",
+    sizes: "(min-width: 768px) 66vw, 100vw",
+  },
+  { foto: FOTOS.corridaFrente, caixa: `${META} md:col-span-4 md:aspect-auto`, sizes: "(min-width: 768px) 33vw, 50vw" },
+  { foto: FOTOS.corridaCidade, caixa: `${META} md:col-span-4`, sizes: "(min-width: 768px) 33vw, 50vw" },
+  { foto: FOTOS.campoEquipe, caixa: `${META} md:col-span-4`, sizes: "(min-width: 768px) 33vw, 50vw" },
+  { foto: FOTOS.revezamento, caixa: `${META} md:col-span-4`, sizes: "(min-width: 768px) 33vw, 50vw" },
   {
     foto: FOTOS.futebolTreino,
     caixa: "col-span-2 aspect-[16/11] md:col-span-7 md:aspect-auto md:min-h-[30rem]",
@@ -40,25 +52,12 @@ const GALERIA = [
     caixa: "col-span-2 aspect-[4/3] md:col-span-5 md:aspect-auto",
     sizes: "(min-width: 768px) 42vw, 100vw",
   },
-  {
-    foto: FOTOS.revezamento,
-    caixa: "aspect-[3/4] md:col-span-4 md:aspect-[4/3]",
-    sizes: "(min-width: 768px) 33vw, 50vw",
-  },
-  {
-    foto: FOTOS.futebolDisputa,
-    caixa: "aspect-[3/4] md:col-span-4 md:aspect-[4/3]",
-    sizes: "(min-width: 768px) 33vw, 50vw",
-  },
-  {
-    foto: FOTOS.saltoCorrida,
-    caixa: "col-span-2 aspect-[16/10] md:col-span-4 md:aspect-[4/3]",
-    sizes: "(min-width: 768px) 33vw, 100vw",
-  },
+  { foto: FOTOS.futebolDisputa, caixa: `${META} md:col-span-4 md:aspect-[4/3]`, sizes: "(min-width: 768px) 33vw, 50vw" },
+  { foto: FOTOS.saltoCorrida, caixa: `${META} md:col-span-4 md:aspect-[4/3]`, sizes: "(min-width: 768px) 33vw, 50vw" },
   {
     foto: FOTOS.futebolConducao,
-    caixa: "col-span-2 aspect-[16/10] md:col-span-5 md:aspect-auto md:min-h-[20rem]",
-    sizes: "(min-width: 768px) 42vw, 100vw",
+    caixa: "col-span-2 aspect-[16/10] md:col-span-4 md:aspect-[4/3]",
+    sizes: "(min-width: 768px) 33vw, 100vw",
   },
 ];
 
@@ -190,7 +189,7 @@ export default function Home() {
               />
             </Revelar>
           ))}
-          <Revelar className="col-span-2 flex flex-col justify-between gap-8 rounded-2xl bg-ink-2 p-7 sm:p-10 md:col-span-7">
+          <Revelar className="col-span-2 flex flex-col justify-between gap-8 rounded-2xl bg-ink-2 p-7 sm:p-10 md:col-span-12 md:flex-row md:items-end">
             <div>
               <p className="font-display text-3xl leading-tight font-black uppercase sm:text-4xl">Recebeu uma planilha?</p>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-white/65">

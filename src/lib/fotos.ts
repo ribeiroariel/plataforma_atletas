@@ -11,6 +11,34 @@ export type FotoSite = {
 };
 
 export const FOTOS = {
+  corridaParque: {
+    src: "/fotos/corrida-parque.webp",
+    largura: 2000,
+    altura: 1333,
+    foco: [0.39, 0.48],
+    alt: "Atleta correndo uma prova de rua num parque arborizado",
+  },
+  corridaFrente: {
+    src: "/fotos/corrida-frente.webp",
+    largura: 1333,
+    altura: 2000,
+    foco: [0.52, 0.48],
+    alt: "Atleta correndo em direção à câmera numa prova de 5 km",
+  },
+  corridaCidade: {
+    src: "/fotos/corrida-cidade.webp",
+    largura: 1333,
+    altura: 2000,
+    foco: [0.53, 0.55],
+    alt: "Atleta correndo pelo centro da cidade durante uma prova de rua",
+  },
+  campoEquipe: {
+    src: "/fotos/campo-equipe.webp",
+    largura: 959,
+    altura: 1280,
+    foco: [0.5, 0.58],
+    alt: "Treinador e atletas no campo, antes do treino",
+  },
   chegada: {
     src: "/fotos/hero-chegada.webp",
     largura: 2400,
