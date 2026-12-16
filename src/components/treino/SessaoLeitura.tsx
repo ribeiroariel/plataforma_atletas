@@ -4,30 +4,15 @@ import type { SessaoTela } from "@/lib/treino/montarSessoes";
 import { estimar1RM } from "@/lib/treino/rm";
 import {
   formatarNumero,
-  minutosParaPace,
   normalizarRotulo,
   registrosDaSessao,
   registrosDoExercicio,
   segundosTexto,
+  textoValorRegistro as valorDoRegistro,
   volumeDaSessao,
   type RegistroExercicio,
   type RegistroMapa,
 } from "@/lib/treino/registros";
-
-function valorDoRegistro(r: RegistroExercicio): string {
-  switch (r.metrica) {
-    case "kg":
-      return formatarNumero(r.valor);
-    case "distancia":
-      return `${formatarNumero(r.valor, 2)} km`;
-    case "pace":
-      return `${minutosParaPace(r.valor)} /km`;
-    case "corporal":
-      return `${r.valor} reps`;
-    case "tempo":
-      return r.valor < 2 ? `${segundosTexto(r.valor * 60)} s` : `${formatarNumero(r.valor)} min`;
-  }
-}
 
 function somaKg(registros: Record<number, RegistroExercicio>): number {
   return Object.values(registros)

@@ -196,3 +196,21 @@ export function distanciaDoTiro(texto: string): number | null {
   const n = Number(m[1].replace(",", "."));
   return m[2].toLowerCase() === "km" ? n * 1000 : n;
 }
+
+// Valor de um registro já salvo, pronto pra exibir (sem a unidade "kg", que a
+// tela mostra uma vez por exercício). Tempo abaixo de 2 min é tiro: segundos
+// com centésimos.
+export function textoValorRegistro(r: RegistroExercicio): string {
+  switch (r.metrica) {
+    case "kg":
+      return formatarNumero(r.valor);
+    case "distancia":
+      return `${formatarNumero(r.valor, 2)} km`;
+    case "pace":
+      return `${minutosParaPace(r.valor)} /km`;
+    case "corporal":
+      return `${r.valor} reps`;
+    case "tempo":
+      return r.valor < 2 ? `${segundosTexto(r.valor * 60)} s` : `${formatarNumero(r.valor)} min`;
+  }
+}
