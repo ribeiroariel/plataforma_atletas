@@ -65,7 +65,7 @@ export function BotaoDataInicio({
         type="button"
         onClick={salvar}
         disabled={pendente || !valor}
-        className="h-11 rounded-xl bg-ink px-4 text-xs font-bold tracking-wide text-white uppercase transition-colors hover:bg-ink-3 disabled:opacity-30"
+        className="h-11 rounded-xl bg-pista px-4 text-xs font-bold tracking-wide text-white uppercase transition-colors hover:bg-pista-3 disabled:opacity-30"
       >
         {pendente ? "Salvando…" : "Salvar"}
       </button>

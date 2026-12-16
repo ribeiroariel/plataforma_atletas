@@ -31,13 +31,13 @@ export default async function CompararAtletasPage() {
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-ink px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
+      <header className="raias bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
         <div className="mx-auto w-full max-w-6xl">
           <p className="rotulo text-tartan">Comparar</p>
           <h1 className="font-display mt-1 text-5xl leading-[0.92] font-black uppercase sm:text-6xl">
             Lado a lado.
           </h1>
-          <p className="mt-3 max-w-xl text-sm text-white/60">
+          <p className="mt-3 max-w-xl text-sm text-white/80">
             Quem está em dia nesta semana e como o volume de cada um vem andando ao longo do tempo.
           </p>
         </div>

@@ -88,11 +88,11 @@ export default async function AtletaDoTreinadorPage({
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-ink px-5 pt-6 pb-7 text-white sm:px-8 sm:pt-10">
+      <header className="raias bg-pista px-5 pt-6 pb-7 text-white sm:px-8 sm:pt-10">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
           <Link
             href="/treinador"
-            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/60 transition-colors hover:text-white"
+            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/80 transition-colors hover:text-white"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
               <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
@@ -110,7 +110,7 @@ export default async function AtletaDoTreinadorPage({
                 <h1 className="font-display mt-1 text-5xl leading-[0.92] font-black break-words uppercase sm:text-6xl">
                   {atleta.nome}
                 </h1>
-                <p className="tabular-data mt-2 text-xs text-white/55">Último registro {haQuanto(atleta.diasSemAtividade)}</p>
+                <p className="tabular-data mt-2 text-xs text-white/80">Último registro {haQuanto(atleta.diasSemAtividade)}</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -331,7 +331,7 @@ export default async function AtletaDoTreinadorPage({
                           {p.local ? ` · ${p.local}` : ""}
                         </p>
                       </div>
-                      <span className="rotulo shrink-0 rounded-full bg-ink px-3 py-1.5 text-[10px] text-white">
+                      <span className="rotulo shrink-0 rounded-full bg-pista px-3 py-1.5 text-[10px] text-white">
                         {textoContagem(diasAte(p.data, hoje))}
                       </span>
                     </li>

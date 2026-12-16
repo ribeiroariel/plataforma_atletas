@@ -29,7 +29,7 @@ export function DemoRegistro() {
         <div className="min-w-0 flex-1">
           <p className="font-display text-xl leading-tight font-bold">Agachamento livre</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <span className="tabular-data rounded-md bg-ink px-2 py-1 text-[11px] text-white">4x6-8</span>
+            <span className="tabular-data rounded-md bg-pista px-2 py-1 text-[11px] text-white">4x6-8</span>
             <span className="tabular-data rounded-md bg-bone px-2 py-1 text-[11px] text-ink/70">RIR 1-2</span>
             <span className="tabular-data rounded-md bg-bone px-2 py-1 text-[11px] text-ink/70">desc.: 2-3min</span>
           </div>

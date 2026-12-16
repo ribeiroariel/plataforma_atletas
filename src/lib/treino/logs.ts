@@ -9,22 +9,24 @@ type LinhaLog = {
   valor: number | string;
   data: string;
   reps?: number | null;
+  descanso_seg?: number | null;
 };
 
 // Lê os registros de um plano já no formato de mapa usado pelas telas.
-// A coluna "reps" só existe depois da migração de 16/11/2026: se ainda não
-// rodou, a consulta com ela falha — então tenta de novo sem, pra tela nunca
-// ficar sem os registros por causa disso.
+// As colunas "reps" (migração de 16/11/2026) e "descanso_seg" (16/12/2026)
+// só existem depois das migrações: se ainda não rodaram, a consulta com elas
+// falha — então tenta de novo sem, pra tela nunca ficar sem os registros.
 export async function buscarRegistrosDoPlano(supabase: SupabaseClient, planoId: string): Promise<RegistroMapa> {
   const base = "session_key, item_index, serie, metrica, valor, data";
   let linhas: LinhaLog[] | null = null;
 
-  const comReps = await supabase.from("exercise_logs").select(`${base}, reps`).eq("training_plan_id", planoId);
-  if (comReps.error) {
-    const semReps = await supabase.from("exercise_logs").select(base).eq("training_plan_id", planoId);
-    linhas = semReps.data as LinhaLog[] | null;
-  } else {
-    linhas = comReps.data as LinhaLog[] | null;
+  // Colunas novas primeiro; se a migração ainda não rodou, vai tirando.
+  for (const colunas of [`${base}, reps, descanso_seg`, `${base}, reps`, base]) {
+    const r = await supabase.from("exercise_logs").select(colunas).eq("training_plan_id", planoId);
+    if (!r.error) {
+      linhas = r.data as unknown as LinhaLog[] | null;
+      break;
+    }
   }
 
   const registros: RegistroMapa = {};
@@ -34,6 +36,7 @@ export async function buscarRegistrosDoPlano(supabase: SupabaseClient, planoId: 
       valor: Number(l.valor),
       data: l.data,
       ...(l.reps ? { reps: l.reps } : {}),
+      ...(l.descanso_seg ? { descanso: l.descanso_seg } : {}),
     };
   }
   return registros;

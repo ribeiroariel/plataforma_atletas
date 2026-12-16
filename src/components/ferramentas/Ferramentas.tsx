@@ -80,15 +80,15 @@ function CalculadoraRM() {
         <Campo rotulo="Repetições" valor={reps} onChange={setReps} sufixo="reps" inteiro />
       </div>
 
-      <div className="raias flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-ink p-5 text-white">
+      <div className="raias flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-pista p-5 text-white">
         <div>
           <p className="rotulo text-tartan">1RM estimado</p>
           <p className="font-display text-7xl leading-none font-black tabular-nums">
             {rm > 0 ? num(rm) : "—"}
-            <span className="text-2xl text-white/50"> kg</span>
+            <span className="text-2xl text-white/75"> kg</span>
           </p>
         </div>
-        <p className="max-w-[16rem] text-xs text-white/55">
+        <p className="max-w-[16rem] text-xs text-white/80">
           {rm <= 0
             ? "Preencha carga e repetições."
             : confiavel
@@ -205,7 +205,7 @@ function Anilhas() {
                 aria-checked={barra === b}
                 onClick={() => setBarra(b)}
                 className={`font-display h-14 rounded-xl px-4 text-xl font-extrabold tabular-nums transition-colors ${
-                  barra === b ? "bg-ink text-white" : "bg-white text-cinza ring-1 ring-ash hover:text-ink"
+                  barra === b ? "bg-pista text-white" : "bg-white text-cinza ring-1 ring-ash hover:text-ink"
                 }`}
               >
                 {b}
@@ -215,7 +215,7 @@ function Anilhas() {
         </div>
       </div>
 
-      <div className="raias flex flex-col gap-5 overflow-hidden rounded-2xl bg-ink p-5 text-white">
+      <div className="raias flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="rotulo text-tartan">De cada lado</p>
@@ -224,10 +224,10 @@ function Anilhas() {
             </p>
           </div>
           <div className="text-right">
-            <p className="rotulo text-white/45">Na barra</p>
+            <p className="rotulo text-white/75">Na barra</p>
             <p className="font-display text-4xl leading-none font-black tabular-nums">
               {num(m.montada, 2)}
-              <span className="text-lg text-white/50"> kg</span>
+              <span className="text-lg text-white/75"> kg</span>
             </p>
           </div>
         </div>
@@ -239,7 +239,7 @@ function Anilhas() {
 
         <LegendaAnilhas porLado={m.porLado} />
 
-        <p className="tabular-data text-xs text-white/60">
+        <p className="tabular-data text-xs text-white/80">
           Barra {barra} kg + 2 × {num(porLado, 2)} kg = {num(m.montada, 2)} kg
         </p>
         {m.acima > 0 && kg > 0 && (
@@ -311,7 +311,7 @@ function Cronometro() {
       <p className="max-w-xl text-sm text-cinza">
         Para tiros e intervalos na pista. “Volta” guarda o tempo de cada repetição sem parar o relógio.
       </p>
-      <div className="raias flex flex-col items-center gap-6 rounded-2xl bg-ink px-5 py-10 text-white">
+      <div className="raias flex flex-col items-center gap-6 rounded-2xl bg-pista px-5 py-10 text-white">
         <p
           role="timer"
           aria-live="off"
@@ -371,7 +371,7 @@ export function Ferramentas({ inicial = "rm" }: { inicial?: Aba }) {
             aria-selected={aba === a.valor}
             onClick={() => setAba(a.valor)}
             className={`font-display h-12 shrink-0 rounded-xl px-5 text-lg font-bold uppercase transition-colors ${
-              aba === a.valor ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-ash hover:ring-ink/30"
+              aba === a.valor ? "bg-pista text-white" : "bg-white text-ink ring-1 ring-ash hover:ring-ink/30"
             }`}
           >
             {a.rotulo}

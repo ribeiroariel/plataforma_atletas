@@ -28,7 +28,7 @@ export function Avatar({
   ) : (
     <span
       aria-hidden
-      className={`font-display flex shrink-0 items-center justify-center rounded-full bg-ink font-extrabold text-white ${className}`}
+      className={`font-display flex shrink-0 items-center justify-center rounded-full bg-pista font-extrabold text-white ${className}`}
       style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.4 }}
     >
       {iniciais || "?"}

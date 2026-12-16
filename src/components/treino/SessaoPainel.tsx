@@ -11,9 +11,12 @@ import type { SessaoTela } from "@/lib/treino/montarSessoes";
 import {
   formatarNumero,
   normalizarRotulo,
+  novoRecorde,
+  recordeAntesDaSessao,
   registrosDoExercicio,
   tonelagemDaSessao,
   volumeDaSessao,
+  type RecordeExercicio,
   type RegistroExercicio,
   type RegistroMapa,
 } from "@/lib/treino/registros";
@@ -24,7 +27,7 @@ function Numero({ valor, rotulo, destaque }: { valor: string; rotulo: string; de
   return (
     <div className="flex min-w-0 flex-col">
       <span className="font-display text-3xl leading-none font-extrabold text-white tabular-nums">{valor}</span>
-      <span className="rotulo mt-1 text-white/45">{rotulo}</span>
+      <span className="rotulo mt-1 text-white/75">{rotulo}</span>
       {destaque && <span className="tabular-data mt-0.5 text-[11px] text-sinal">{destaque}</span>}
     </div>
   );
@@ -67,7 +70,7 @@ function Escala({
             aria-pressed={valor === n}
             onClick={() => onEscolher(opcional && valor === n ? null : n)}
             className={`font-display h-11 min-w-0 flex-1 rounded-lg text-lg font-extrabold tabular-nums transition-colors ${
-              valor === n ? "bg-ink text-white" : "bg-bone text-ink/60 hover:bg-ash"
+              valor === n ? "bg-pista text-white" : "bg-bone text-ink/60 hover:bg-ash"
             }`}
           >
             {n}
@@ -101,8 +104,8 @@ export function SessaoPainel({
   anterior?: SessaoTela;
   registros: RegistroMapa;
   concluida: boolean;
-  // Maior carga já lançada em cada exercício (chave = nome normalizado).
-  recordes: Record<string, number>;
+  // Recorde de carga de cada exercício (chave = nome normalizado).
+  recordes: Record<string, RecordeExercicio>;
   // Últimos treinos de cada exercício, pra carga sugerida.
   recentes?: Record<string, RecenteSessao[]>;
   // Se for semana leve, o motivo (as sugestões de carga recuam um pouco).
@@ -116,14 +119,13 @@ export function SessaoPainel({
     const hoje = hojeLocalIso();
     return sessao.data && sessao.data <= hoje ? sessao.data : hoje;
   });
-  const [timer, setTimer] = useState<{ fim: number; total: number } | null>(null);
+  const [timer, setTimer] = useState<{ inicio: number; alvo: number; titulo: string } | null>(null);
   const [pendente, iniciar] = useTransition();
   const [erroConcluir, setErroConcluir] = useState("");
   const [fechando, setFechando] = useState(false);
   const [esforco, setEsforco] = useState<number | null>(feedback?.esforco ?? null);
   const [sono, setSono] = useState<number | null>(feedback?.sono ?? null);
   const [dor, setDor] = useState<number | null>(feedback?.dor ?? null);
-  const [recordesDoDia, setRecordesDoDia] = useState<Record<string, number>>({});
   const [avisoCompartilhar, setAvisoCompartilhar] = useState("");
   const dataId = useId();
 
@@ -137,7 +139,18 @@ export function SessaoPainel({
   const volumeAnterior = anterior ? volumeDaSessao(registros, anterior.chave) : 0;
   const delta = volume > 0 && volumeAnterior > 0 ? ((volume - volumeAnterior) / volumeAnterior) * 100 : null;
   const textoDelta = delta !== null ? `${delta >= 0 ? "+" : ""}${delta.toFixed(0)}% vs semana passada` : undefined;
-  const listaRecordes = Object.entries(recordesDoDia);
+
+  // Recordes do dia derivados das séries salvas agora, comparadas com o
+  // recorde de antes da sessão: corrigir ou apagar a série tira o recorde.
+  const recordesDoDia = new Map<string, { nome: string; kg: number }>();
+  for (const e of exercicios) {
+    if (e.geral) continue;
+    const chave = normalizarRotulo(e.unidade.rotulo);
+    const antes = recordeAntesDaSessao(recordes[chave], planoId, sessao.chave);
+    const kg = novoRecorde(registrosDoExercicio(registros, sessao.chave, e.unidade.itemIndex), antes);
+    if (kg !== null && kg > (recordesDoDia.get(chave)?.kg ?? 0)) recordesDoDia.set(chave, { nome: e.unidade.rotulo, kg });
+  }
+  const listaRecordes = [...recordesDoDia.values()].map((r) => [r.nome, r.kg] as const);
 
   // Casa cada exercício com o de mesmo nome na semana anterior (pelo nome,
   // não pela posição: o treinador pode ter trocado a ordem).
@@ -201,13 +214,13 @@ export function SessaoPainel({
   return (
     <section className="animate-subir flex flex-col gap-4">
       {/* Cabeçalho da sessão com o placar ao vivo */}
-      <div className="raias overflow-hidden rounded-2xl bg-ink text-white">
+      <div className="raias overflow-hidden rounded-2xl bg-pista text-white">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <p className="rotulo text-tartan">
               {sessao.rotulo}
               {sessao.data ? ` · ${dataCurta(sessao.data)}` : ""}
-              {sessao.nota ? <span className="text-white/50"> · {sessao.nota}</span> : null}
+              {sessao.nota ? <span className="text-white/75"> · {sessao.nota}</span> : null}
             </p>
             <h2 className="font-display mt-1 text-3xl leading-[1.05] font-extrabold break-words uppercase sm:text-4xl">
               {sessao.titulo || sessao.rotulo}
@@ -234,7 +247,7 @@ export function SessaoPainel({
         </div>
 
         <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/10 px-5 py-3">
-          <label htmlFor={dataId} className="rotulo text-white/45">
+          <label htmlFor={dataId} className="rotulo text-white/75">
             Dia em que treinou
           </label>
           <input
@@ -262,7 +275,7 @@ export function SessaoPainel({
             const bloco = item.bloco;
             if (bloco.tipo === "periodo") {
               return (
-                <li key={i} className="mt-4 rounded-xl bg-ink px-4 py-2.5 first:mt-0">
+                <li key={i} className="mt-4 rounded-xl bg-pista px-4 py-2.5 first:mt-0">
                   <span className="rotulo text-tartan">{bloco.texto}</span>
                 </li>
               );
@@ -309,7 +322,7 @@ export function SessaoPainel({
               data={data}
               salvos={registrosDoExercicio(registros, sessao.chave, unidade.itemIndex)}
               anterior={registrosAnteriores}
-              recorde={item.geral ? undefined : recordes[chaveNome]}
+              recorde={item.geral ? undefined : recordeAntesDaSessao(recordes[chaveNome], planoId, sessao.chave)}
               recentes={
                 item.geral
                   ? undefined
@@ -320,8 +333,7 @@ export function SessaoPainel({
               leve={!!leve}
               hrefHistorico={item.geral ? undefined : `/atleta/exercicio?nome=${encodeURIComponent(unidade.rotulo)}`}
               onRegistro={(serie, registro) => onRegistro(unidade.itemIndex, serie, registro)}
-              onSerieFeita={(seg) => setTimer({ fim: Date.now() + seg * 1000, total: seg })}
-              onRecorde={(nome, kg) => setRecordesDoDia((atual) => ({ ...atual, [nome]: kg }))}
+              onSerieFeita={(seg, titulo) => setTimer({ inicio: Date.now(), alvo: seg, titulo })}
             />
           );
         })}
@@ -355,7 +367,7 @@ export function SessaoPainel({
 
       {/* Fechamento */}
       {concluida ? (
-        <div className="raias animate-subir flex flex-col gap-5 overflow-hidden rounded-2xl bg-ink p-5 text-white sm:p-6">
+        <div className="raias animate-subir flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white sm:p-6">
           <div>
             <p className="rotulo text-ok">Treino concluído · {dataCurta(data)}</p>
             <p className="font-display mt-1 text-4xl leading-none font-black uppercase">Treino no bolso.</p>
@@ -370,7 +382,7 @@ export function SessaoPainel({
             ].map((n) => (
               <div key={n.r} className="flex min-w-0 flex-col">
                 <dd className="font-display text-4xl leading-none font-black tabular-nums">{n.v}</dd>
-                <dt className="rotulo mt-1 text-white/45">{n.r}</dt>
+                <dt className="rotulo mt-1 text-white/75">{n.r}</dt>
                 {n.d && <span className="tabular-data mt-0.5 text-[11px] text-sinal">{n.d}</span>}
               </div>
             ))}
@@ -402,11 +414,11 @@ export function SessaoPainel({
               type="button"
               onClick={desfazer}
               disabled={pendente}
-              className="min-h-[52px] rounded-xl px-4 text-sm font-semibold text-white/60 underline-offset-4 hover:text-white hover:underline disabled:opacity-50"
+              className="min-h-[52px] rounded-xl px-4 text-sm font-semibold text-white/80 underline-offset-4 hover:text-white hover:underline disabled:opacity-50"
             >
               Desfazer conclusão
             </button>
-            <p aria-live="polite" className="text-xs text-white/60">
+            <p aria-live="polite" className="text-xs text-white/80">
               {avisoCompartilhar || erroConcluir}
             </p>
           </div>
@@ -484,12 +496,11 @@ export function SessaoPainel({
 
       {timer && (
         <TimerDescanso
-          key={timer.fim}
-          fim={timer.fim}
-          total={timer.total}
-          onAjustar={(delta) =>
-            setTimer((t) => (t ? { fim: t.fim + delta * 1000, total: Math.max(15, t.total + delta) } : t))
-          }
+          key={timer.inicio}
+          inicio={timer.inicio}
+          alvo={timer.alvo}
+          titulo={timer.titulo}
+          onAjustar={(delta) => setTimer((t) => (t ? { ...t, alvo: Math.max(15, t.alvo + delta) } : t))}
           onFechar={() => setTimer(null)}
         />
       )}

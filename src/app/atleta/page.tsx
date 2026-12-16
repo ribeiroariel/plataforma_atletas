@@ -147,7 +147,7 @@ export default async function AtletaPage() {
   return (
     <div className="flex flex-1 flex-col bg-bone">
       {/* Abertura */}
-      <section className="relative isolate overflow-hidden bg-ink text-white">
+      <section className="relative isolate overflow-hidden bg-pista text-white">
         <FotoRotativa inicio={diaDoAno} alvoXLargo={0.72} sizes="(min-width: 768px) calc(100vw - 15rem), 100vw" />
         <div
           aria-hidden
@@ -156,7 +156,7 @@ export default async function AtletaPage() {
 
         <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 pt-10 pb-8 sm:px-8 md:pt-16 md:pb-12">
           <div className="animate-subir">
-            <p className="rotulo text-white/60">
+            <p className="rotulo text-white/80">
               {diaDaSemanaLongo(hoje)} · {diaDoMes(hoje)} de {mesLongo(hoje)}
             </p>
             <h1 className="font-display mt-2 text-5xl leading-[0.92] font-black uppercase sm:text-7xl">
@@ -289,7 +289,7 @@ export default async function AtletaPage() {
                     </>
                   );
                   const base = `flex min-w-[6.5rem] shrink-0 flex-col gap-2 rounded-xl p-3 sm:min-w-0 ${
-                    ehHoje ? "bg-ink text-white" : abre ? "bg-white text-ink ring-1 ring-ash" : "border border-dashed border-ash text-cinza"
+                    ehHoje ? "bg-pista text-white" : abre ? "bg-white text-ink ring-1 ring-ash" : "border border-dashed border-ash text-cinza"
                   }`;
                   return abre ? (
                     <Link

@@ -821,6 +821,13 @@ begin
   end if;
 end $$;
 
+-- descanso_seg: intervalo real antes da série, em segundos (tempo entre
+-- gravar a série anterior do mesmo exercício e esta). Ver
+-- migrations/2026-12-16_descanso_series.sql.
+alter table public.exercise_logs
+  add column if not exists descanso_seg integer
+  check (descanso_seg is null or (descanso_seg between 1 and 1800));
+
 alter table public.exercise_logs enable row level security;
 alter table public.exercise_logs force row level security;
 

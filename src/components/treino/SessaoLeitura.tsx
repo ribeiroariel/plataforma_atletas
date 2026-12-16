@@ -75,13 +75,13 @@ export function SessaoLeitura({
 
   return (
     <section className="animate-subir flex flex-col gap-4">
-      <div className="raias overflow-hidden rounded-2xl bg-ink text-white">
+      <div className="raias overflow-hidden rounded-2xl bg-pista text-white">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <p className="rotulo text-tartan">
               {sessao.rotulo}
               {sessao.data ? ` · ${dataCurta(sessao.data)}` : ""}
-              {sessao.nota ? <span className="text-white/50"> · {sessao.nota}</span> : null}
+              {sessao.nota ? <span className="text-white/75"> · {sessao.nota}</span> : null}
             </p>
             <h2 className="font-display mt-1 text-3xl leading-[1.05] font-extrabold break-words uppercase sm:text-4xl">
               {sessao.titulo || sessao.rotulo}
@@ -89,7 +89,7 @@ export function SessaoLeitura({
           </div>
           <span
             className={`rotulo rounded-full px-3 py-1.5 ${
-              concluida ? "bg-ok text-white" : daSessao.length > 0 ? "bg-sinal text-ink" : "bg-white/10 text-white/60"
+              concluida ? "bg-ok text-white" : daSessao.length > 0 ? "bg-sinal text-ink" : "bg-white/10 text-white/80"
             }`}
           >
             {concluida ? "Concluído" : daSessao.length > 0 ? "Em andamento" : "Sem registro"}
@@ -108,7 +108,7 @@ export function SessaoLeitura({
           ].map((n) => (
             <div key={n.r} className="flex min-w-0 flex-col">
               <dd className="font-display text-3xl leading-none font-extrabold tabular-nums">{n.v}</dd>
-              <dt className="rotulo mt-1 text-white/45">{n.r}</dt>
+              <dt className="rotulo mt-1 text-white/75">{n.r}</dt>
               {n.d && <span className="tabular-data mt-0.5 text-[11px] text-sinal">{n.d}</span>}
             </div>
           ))}
@@ -117,20 +117,20 @@ export function SessaoLeitura({
         {feedback && (
           <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-white/10 px-5 py-3 text-sm">
             <span>
-              <span className="rotulo mr-2 text-white/45">Esforço</span>
+              <span className="rotulo mr-2 text-white/75">Esforço</span>
               <span className={`font-display text-xl font-extrabold ${feedback.esforco >= 9 ? "text-sinal" : ""}`}>
                 {feedback.esforco}/10
               </span>
             </span>
             {feedback.sono !== null && (
               <span>
-                <span className="rotulo mr-2 text-white/45">Sono</span>
+                <span className="rotulo mr-2 text-white/75">Sono</span>
                 <span className="font-display text-xl font-extrabold">{feedback.sono}/5</span>
               </span>
             )}
             {feedback.dor !== null && (
               <span>
-                <span className="rotulo mr-2 text-white/45">Dor</span>
+                <span className="rotulo mr-2 text-white/75">Dor</span>
                 <span className={`font-display text-xl font-extrabold ${feedback.dor >= 6 ? "text-sinal" : ""}`}>
                   {feedback.dor}/10
                 </span>
@@ -140,7 +140,7 @@ export function SessaoLeitura({
         )}
 
         {datas.length > 0 && (
-          <p className="tabular-data border-t border-white/10 px-5 py-3 text-xs text-white/55">
+          <p className="tabular-data border-t border-white/10 px-5 py-3 text-xs text-white/80">
             Registrado em {datas.map(dataCurta).join(", ")}
           </p>
         )}
@@ -161,7 +161,7 @@ export function SessaoLeitura({
             const bloco = item.bloco;
             if (bloco.tipo === "periodo") {
               return (
-                <li key={i} className="mt-4 rounded-xl bg-ink px-4 py-2.5 first:mt-0">
+                <li key={i} className="mt-4 rounded-xl bg-pista px-4 py-2.5 first:mt-0">
                   <span className="rotulo text-tartan">{bloco.texto}</span>
                 </li>
               );
@@ -226,7 +226,7 @@ export function SessaoLeitura({
                         <li
                           key={j}
                           className={`tabular-data rounded-md px-2 py-1 text-[11px] leading-tight ${
-                            j === 0 ? "bg-ink text-white" : "bg-bone text-ink/70"
+                            j === 0 ? "bg-pista text-white" : "bg-bone text-ink/70"
                           }`}
                         >
                           {chip}

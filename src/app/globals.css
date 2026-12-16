@@ -1,26 +1,36 @@
 @import "tailwindcss";
 
 /*
-  Identidade visual: preto de pista + papel cru + laranja de tartan, com o
-  amarelo da regata como destaque em fundo escuro. Os nomes antigos dos
-  tokens (track-night, stadium-blue...) continuam existindo e apontam para a
-  paleta nova, pra que telas ainda não reescritas mudem junto.
+  Identidade visual: grafite + papel cru + laranja de tartan, com o
+  amarelo da regata como destaque. Até 12/2026 os fundos escuros eram quase
+  pretos (#0d0f12); o Ariel achou difícil de ler, então os blocos escuros
+  passaram a ser grafite (`pista`, um cinza-chumbo mais suave; o azul foi
+  testado e recusado) e o texto secundário ficou mais escuro. `ink` agora é só a cor do texto. Os nomes antigos dos tokens
+  (track-night, stadium-blue...) continuam existindo e apontam para a paleta
+  nova, pra que telas ainda não reescritas mudem junto.
 */
 :root {
-  --ink: #0d0f12;
-  --ink-2: #1a1d23;
-  --ink-3: #2a2e36;
-  --bone: #f5f3ee;
-  --ash: #e3dfd5;
+  --ink: #10151c;
+  --pista: #2f343c;
+  --pista-2: #3a4049;
+  --pista-3: #464d57;
+  --bone: #f7f5f0;
+  --ash: #dcd8cd;
   --tartan: #e6411a;
   --tartan-escuro: #c23412;
+  --tartan-claro: #ff7a50;
   --sinal: #ffc83d;
-  --ok: #1f9d61;
-  --cinza: #747880;
+  --ok: #17804f;
+  --ok-claro: #6ad7a2;
+  --cinza: #535a65;
   --erro: #c2182b;
 
-  --color-track-night: var(--ink);
-  --color-deep-lane: var(--ink-2);
+  /* Sem fonte mono: rótulos e números pequenos usam a Inter. A variável
+     fica porque o cartão de compartilhar (compartilhar.ts) lê ela. */
+  --font-mono: var(--font-body);
+
+  --color-track-night: var(--pista);
+  --color-deep-lane: var(--pista-2);
   --color-stadium-blue: var(--tartan);
   --color-sky-split: var(--sinal);
   --color-lane-chalk: var(--bone);
@@ -41,14 +51,17 @@
   --color-split-ember: var(--color-split-ember);
 
   --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-ink-3: var(--ink-3);
+  --color-pista: var(--pista);
+  --color-pista-2: var(--pista-2);
+  --color-pista-3: var(--pista-3);
   --color-bone: var(--bone);
   --color-ash: var(--ash);
   --color-tartan: var(--tartan);
   --color-tartan-escuro: var(--tartan-escuro);
+  --color-tartan-claro: var(--tartan-claro);
   --color-sinal: var(--sinal);
   --color-ok: var(--ok);
+  --color-ok-claro: var(--ok-claro);
   --color-cinza: var(--cinza);
   --color-erro: var(--erro);
 
@@ -79,7 +92,8 @@ body {
 
 h1, h2, h3, .font-display {
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: 0;
+  letter-spacing: 0.005em;
+  font-variant-numeric: tabular-nums;
 }
 
 ::selection {
@@ -87,18 +101,32 @@ h1, h2, h3, .font-display {
   color: #fff;
 }
 
+/* Números pequenos em linha (datas, tempos, cargas): mesma fonte do texto,
+   com algarismos de largura fixa pra não "dançarem" quando mudam. */
 .tabular-data {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
 /* Rótulo pequeno em caixa alta — o "sobretítulo" usado no site todo. */
 .rotulo {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sobre o grafite, o laranja e o verde de texto vão na versão clara
+   pra manter contraste (os fundos laranja/verde não mudam). */
+.bg-pista .text-tartan,
+.bg-pista-2 .text-tartan {
+  color: var(--tartan-claro);
+}
+.bg-pista .text-ok,
+.bg-pista-2 .text-ok {
+  color: var(--ok-claro);
 }
 
 /* Raias de pista: listras finas diagonais para fundos escuros. */
@@ -106,7 +134,7 @@ h1, h2, h3, .font-display {
   background-image: repeating-linear-gradient(
     115deg,
     transparent 0 46px,
-    rgba(255, 255, 255, 0.045) 46px 48px
+    rgba(255, 255, 255, 0.06) 46px 48px
   );
 }
 
@@ -240,25 +268,6 @@ a:hover .icone-cheio {
   opacity: 0.22;
 }
 a:hover > span > .icone,
-[aria-current="page"] .icone {
-  transform: scale(1.06);
-}
-
-/* Ícones do menu: a parte "cheia" acende suave no item ativo (e de leve no
-   hover), dando peso ao ícone sem trocar o desenho. */
-.icone {
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.25, 1);
-}
-.icone-cheio {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-a:hover .icone-cheio {
-  opacity: 0.12;
-}
-[aria-current="page"] .icone-cheio {
-  opacity: 0.22;
-}
 [aria-current="page"] .icone {
   transform: scale(1.06);
 }

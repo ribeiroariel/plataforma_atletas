@@ -6,7 +6,7 @@ import type { FeedbackSessao } from "@/lib/treino/logs";
 import type { RecenteSessao } from "@/lib/treino/historico";
 import { ehSemanaLeve } from "@/lib/treino/sugestao";
 import type { GrupoTela, SessaoTela } from "@/lib/treino/montarSessoes";
-import { chaveRegistro, type RegistroExercicio, type RegistroMapa } from "@/lib/treino/registros";
+import { chaveRegistro, type RecordeExercicio, type RegistroExercicio, type RegistroMapa } from "@/lib/treino/registros";
 import { SessaoLeitura } from "./SessaoLeitura";
 import { SessaoPainel } from "./SessaoPainel";
 
@@ -46,7 +46,7 @@ export function TreinoInterativo({
   // Visão do treinador: mesma navegação, mas só mostra o que o atleta fez.
   somenteLeitura?: boolean;
   // Maior carga já lançada em cada exercício (chave = nome normalizado).
-  recordes?: Record<string, number>;
+  recordes?: Record<string, RecordeExercicio>;
   // Últimos treinos de cada exercício (chave = nome normalizado), pra carga sugerida.
   recentes?: Record<string, RecenteSessao[]>;
   // Esforço/bem-estar já informados, por sessão.
@@ -174,11 +174,11 @@ export function TreinoInterativo({
                 aria-selected={on}
                 onClick={() => trocarGrupo(i)}
                 className={`relative flex min-h-[56px] min-w-[7.5rem] shrink-0 flex-col justify-center rounded-xl px-4 text-left transition-colors ${
-                  on ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-ash hover:ring-ink/30"
+                  on ? "bg-pista text-white" : "bg-white text-ink ring-1 ring-ash hover:ring-ink/30"
                 }`}
               >
                 <span className="font-display text-lg leading-none font-bold uppercase">{g.rotulo}</span>
-                <span className={`tabular-data mt-1 text-[11px] ${on ? "text-white/55" : "text-cinza"}`}>
+                <span className={`tabular-data mt-1 text-[11px] ${on ? "text-white/80" : "text-cinza"}`}>
                   {feitasGrupo}/{doGrupo.length} feitos{temHoje ? " · atual" : ""}
                 </span>
                 {temHoje && <span aria-hidden className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-tartan" />}

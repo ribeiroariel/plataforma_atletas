@@ -3,7 +3,43 @@ import { numero } from "@/lib/actions/valores";
 
 export type { Metrica };
 // reps: repetições daquela série (só existe pra carga, e só se o atleta informou).
-export type RegistroExercicio = { metrica: Metrica; valor: number; data: string; reps?: number };
+// descanso: intervalo real antes daquela série, em segundos (tempo entre gravar
+// a série anterior do mesmo exercício e esta).
+export type RegistroExercicio = { metrica: Metrica; valor: number; data: string; reps?: number; descanso?: number };
+
+// Recorde de carga de um exercício, com o que dá pra saber "qual era o
+// recorde antes desta sessão": a sessão onde ele foi feito e o maior valor
+// de todas as outras sessões.
+export type RecordeExercicio = { kg: number; sessao: string; semEla: number };
+
+export function idSessao(planoId: string, sessionKey: string): string {
+  return `${planoId}|${sessionKey}`;
+}
+
+// Maior carga que o atleta tinha ANTES desta sessão (o que ele lançou hoje
+// não conta, senão corrigir uma série errada nunca tiraria o recorde).
+export function recordeAntesDaSessao(
+  recorde: RecordeExercicio | undefined,
+  planoId: string,
+  sessionKey: string,
+): number | undefined {
+  if (!recorde) return undefined;
+  const antes = recorde.sessao === idSessao(planoId, sessionKey) ? recorde.semEla : recorde.kg;
+  return antes > 0 ? antes : undefined;
+}
+
+// Maior carga registrada agora nas séries de um exercício.
+export function maiorCargaDasSeries(series: Record<number, RegistroExercicio>): number {
+  return Object.values(series).reduce((max, r) => (r.metrica === "kg" ? Math.max(max, r.valor) : max), 0);
+}
+
+// Novo recorde do dia: derivado das séries salvas neste momento. Corrigir ou
+// apagar a série faz o recorde sumir junto.
+export function novoRecorde(series: Record<number, RegistroExercicio>, recordeAnterior: number | undefined): number | null {
+  if (!recordeAnterior || recordeAnterior <= 0) return null;
+  const hoje = maiorCargaDasSeries(series);
+  return hoje > recordeAnterior ? hoje : null;
+}
 // Mapa de registros já salvos: chave = `${sessionKey}:${itemIndex}:${serie}`.
 export type RegistroMapa = Record<string, RegistroExercicio>;
 
@@ -144,6 +180,17 @@ export function detectarNumeroSeries(detalhe?: string): number {
 // Tempo de descanso (em segundos) lido do texto da planilha, ex.:
 // "desc.: 2-3min" -> 150, "descanso 90s" -> 90. Faixas viram o ponto médio.
 // Sem nada reconhecível, devolve null.
+// Um tempo em notação de cronômetro: 1'30'' -> 90, 45'' -> 45, 2' -> 120.
+function segundosCrono(texto: string): number | null {
+  const minSeg = texto.match(/(\d+)\s*['′’]\s*(\d{1,2})\s*(?:''|"|″|”)/);
+  if (minSeg) return Number(minSeg[1]) * 60 + Number(minSeg[2]);
+  const soSeg = texto.match(/(\d+)\s*(?:''|"|″|”)/);
+  if (soSeg) return Number(soSeg[1]);
+  const soMin = texto.match(/(\d+(?:[.,]\d+)?)\s*['′’]/);
+  if (soMin) return Math.round(Number(soMin[1].replace(",", ".")) * 60);
+  return null;
+}
+
 export function detectarDescanso(detalhe?: string): number | null {
   if (!detalhe) return null;
   // Vale a ÚLTIMA menção: em "pausa de 1'' em cima, pausa 60''" a primeira é
@@ -154,6 +201,15 @@ export function detectarDescanso(detalhe?: string): number | null {
 
   // Notação de cronômetro: 1'30'' = 90s, 90'' = 90s, 3' = 3min.
   const dentroDoLimite = (seg: number) => (seg > 0 && seg <= 900 ? seg : null);
+  // Faixa em notação de cronômetro ("30''-1'", "1'-1'30''"): vale a média,
+  // como nas faixas em min/seg abaixo.
+  const tempo = String.raw`(\d+\s*['′’]\s*\d{1,2}\s*(?:''|"|″|”)|\d+\s*(?:''|"|″|”)|\d+(?:[.,]\d+)?\s*['′’])`;
+  const faixaCrono = trecho[1].match(new RegExp(`${tempo}\\s*(?:-|a|–)\\s*${tempo}`));
+  if (faixaCrono) {
+    const a = segundosCrono(faixaCrono[1]);
+    const b = segundosCrono(faixaCrono[2]);
+    if (a && b) return dentroDoLimite(Math.round((a + b) / 2));
+  }
   const minSeg = trecho[1].match(/(\d+)\s*['′’]\s*(\d{1,2})\s*(?:''|"|″|”)/);
   if (minSeg) return dentroDoLimite(Number(minSeg[1]) * 60 + Number(minSeg[2]));
   const soSeg = trecho[1].match(/(\d+)\s*(?:''|"|″|”)/);

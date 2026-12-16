@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseTreino, unidadesRegistraveis } from "@/lib/planilha/parseTreino";
 import { estimar1RM } from "./rm";
-import { normalizarRotulo } from "./registros";
+import { idSessao, normalizarRotulo, type RecordeExercicio } from "./registros";
 
-export type SerieHistorico = { serie: number; kg: number; reps?: number };
+// descanso: intervalo real antes da série, em segundos (quando foi gravado).
+export type SerieHistorico = { serie: number; kg: number; reps?: number; descanso?: number };
 
 export type EntradaHistorico = {
   data: string;
@@ -29,6 +30,7 @@ type LinhaLog = {
   valor: number | string;
   data: string;
   reps?: number | null;
+  descanso_seg?: number | null;
 };
 
 // Tudo que o atleta já registrou de carga, organizado por exercício.
@@ -40,13 +42,15 @@ type LinhaLog = {
 export async function buscarHistorico(supabase: SupabaseClient, athleteId: string): Promise<HistoricoExercicio[]> {
   const base = "training_plan_id, session_key, item_index, serie, valor, data";
   let logs: LinhaLog[] | null;
-  const comReps = await supabase.from("exercise_logs").select(`${base}, reps`).eq("athlete_id", athleteId).eq("metrica", "kg");
-  if (comReps.error) {
-    // Coluna "reps" ainda não existe (migração de 16/11/2026 não rodou).
-    const semReps = await supabase.from("exercise_logs").select(base).eq("athlete_id", athleteId).eq("metrica", "kg");
-    logs = semReps.data as LinhaLog[] | null;
-  } else {
-    logs = comReps.data as LinhaLog[] | null;
+  logs = null;
+  // Colunas "reps" (16/11/2026) e "descanso_seg" (16/12/2026): se a migração
+  // ainda não rodou, tenta de novo sem elas.
+  for (const colunas of [`${base}, reps, descanso_seg`, `${base}, reps`, base]) {
+    const r = await supabase.from("exercise_logs").select(colunas).eq("athlete_id", athleteId).eq("metrica", "kg");
+    if (!r.error) {
+      logs = r.data as unknown as LinhaLog[] | null;
+      break;
+    }
   }
   if (!logs || logs.length === 0) return [];
 
@@ -91,7 +95,12 @@ export async function buscarHistorico(supabase: SupabaseClient, athleteId: strin
       sessionKey: log.session_key,
       series: [],
     };
-    entrada.series.push({ serie: log.serie, kg: Number(log.valor), ...(log.reps ? { reps: log.reps } : {}) });
+    entrada.series.push({
+      serie: log.serie,
+      kg: Number(log.valor),
+      ...(log.reps ? { reps: log.reps } : {}),
+      ...(log.descanso_seg ? { descanso: log.descanso_seg } : {}),
+    });
     grupo.entradas.set(idEntrada, entrada);
     grupos.set(chave, grupo);
   }
@@ -118,9 +127,30 @@ export async function buscarHistorico(supabase: SupabaseClient, athleteId: strin
     .sort((a, b) => b.entradas[b.entradas.length - 1].data.localeCompare(a.entradas[a.entradas.length - 1].data));
 }
 
-// Recorde atual de cada exercício, pra tela de treino avisar quando cair.
-export function recordesPorExercicio(historico: HistoricoExercicio[]): Record<string, number> {
-  return Object.fromEntries(historico.map((h) => [h.chave, h.recordeKg]));
+// Recorde de cada exercício, pra tela de treino avisar quando cair. Leva
+// junto a sessão onde ele foi feito e o melhor das outras sessões: a tela
+// compara o de hoje com o recorde de ANTES da sessão aberta.
+export function recordesPorExercicio(historico: HistoricoExercicio[]): Record<string, RecordeExercicio> {
+  return Object.fromEntries(
+    historico.map((h) => {
+      const porSessao = new Map<string, number>();
+      for (const e of h.entradas) {
+        const id = idSessao(e.planoId, e.sessionKey);
+        for (const s of e.series) porSessao.set(id, Math.max(porSessao.get(id) ?? 0, s.kg));
+      }
+      let kg = 0;
+      let sessao = "";
+      for (const [id, v] of porSessao) {
+        if (v > kg) {
+          kg = v;
+          sessao = id;
+        }
+      }
+      let semEla = 0;
+      for (const [id, v] of porSessao) if (id !== sessao) semEla = Math.max(semEla, v);
+      return [h.chave, { kg, sessao, semEla }];
+    }),
+  );
 }
 
 export type RecenteSessao = {

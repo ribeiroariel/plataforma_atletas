@@ -102,7 +102,7 @@ export async function registrarExercicio(
   data: string,
   // Repetições daquela série (só carga). undefined = não mexe; null = apaga.
   reps?: number | null,
-): Promise<Resultado> {
+): Promise<{ ok: true; descanso?: number } | { erro: string }> {
   if (!trainingPlanId) return { erro: "Treino inválido." };
   if (!sessionKey || sessionKey.length > 60) return { erro: "Sessão inválida." };
   if (!Number.isInteger(itemIndex) || itemIndex < 0) return { erro: "Exercício inválido." };
@@ -143,7 +143,30 @@ export async function registrarExercicio(
     .eq("serie", serie)
     .maybeSingle();
 
-  const agora = new Date().toISOString();
+  // Intervalo real: só na primeira vez que a série é gravada (corrigir a
+  // carga depois não muda o descanso). É o tempo desde a série gravada mais
+  // recentemente no mesmo exercício e na mesma sessão. Mais de 30 min, ou
+  // outro dia, não é descanso entre séries: fica sem.
+  const agoraMs = Date.now();
+  let descansoSeg: number | null = null;
+  if (!anterior) {
+    const { data: outras } = await supabase
+      .from("exercise_logs")
+      .select("created_at, data")
+      .eq("training_plan_id", trainingPlanId)
+      .eq("session_key", sessionKey)
+      .eq("item_index", itemIndex)
+      .neq("serie", serie)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const ultima = outras?.[0];
+    if (ultima && ultima.data === data) {
+      const seg = Math.round((agoraMs - new Date(ultima.created_at).getTime()) / 1000);
+      if (seg >= 1 && seg <= 1800) descansoSeg = seg;
+    }
+  }
+
+  const agora = new Date(agoraMs).toISOString();
   const linha: Record<string, string | number | null> = {
     athlete_id: athleteId,
     training_plan_id: trainingPlanId,
@@ -158,10 +181,25 @@ export async function registrarExercicio(
   const conflito = { onConflict: "training_plan_id,session_key,item_index,serie" };
   const comReps = metrica === "kg" && reps !== undefined;
 
-  let { error } = await supabase.from("exercise_logs").upsert(comReps ? { ...linha, reps } : linha, conflito);
+  const comDescanso = descansoSeg !== null;
+  const completa = {
+    ...linha,
+    ...(comReps ? { reps } : {}),
+    ...(comDescanso ? { descanso_seg: descansoSeg } : {}),
+  };
+
+  let { error } = await supabase.from("exercise_logs").upsert(completa, conflito);
+  // A coluna "descanso_seg" só existe depois da migração de 16/12/2026. Se
+  // ainda não rodou, grava a série mesmo assim, sem o intervalo.
+  let gravouDescanso = comDescanso;
+  if (error && comDescanso && /descanso_seg/i.test(error.message ?? "")) {
+    gravouDescanso = false;
+    ({ error } = await supabase.from("exercise_logs").upsert(comReps ? { ...linha, reps } : linha, conflito));
+  }
   // A coluna "reps" só existe depois de rodar a migração de 16/11/2026. Se
   // ainda não rodou, grava a carga mesmo assim, sem as repetições.
   if (error && comReps && /reps/i.test(error.message ?? "")) {
+    gravouDescanso = false;
     ({ error } = await supabase.from("exercise_logs").upsert(linha, conflito));
   }
 
@@ -182,7 +220,7 @@ export async function registrarExercicio(
 
   revalidatePath("/atleta/evolucao");
   revalidatePath(`/atleta/treinos/${trainingPlanId}`);
-  return { ok: true };
+  return gravouDescanso && descansoSeg !== null ? { ok: true, descanso: descansoSeg } : { ok: true };
 }
 
 export async function removerExercicio(

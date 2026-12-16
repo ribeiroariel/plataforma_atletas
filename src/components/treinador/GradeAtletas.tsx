@@ -88,7 +88,7 @@ export function GradeAtletas({ atletas, hoje }: { atletas: CartaoAtleta[]; hoje:
               aria-checked={ordem === o.valor}
               onClick={() => setOrdem(o.valor)}
               className={`h-11 rounded-full px-4 text-xs font-semibold transition-colors ${
-                ordem === o.valor ? "bg-ink text-white" : "bg-white text-cinza ring-1 ring-ash hover:text-ink"
+                ordem === o.valor ? "bg-pista text-white" : "bg-white text-cinza ring-1 ring-ash hover:text-ink"
               }`}
             >
               {o.rotulo}
