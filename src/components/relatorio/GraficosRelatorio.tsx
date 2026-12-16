@@ -2,7 +2,7 @@
 
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { GraficoExercicio } from "@/components/evolucao/GraficoExercicio";
-import { segundosTexto } from "@/lib/treino/registros";
+import { formatarTempo } from "@/lib/tempo";
 import type { GraficoCarga, GraficoTiro } from "@/lib/treino/relatorio";
 
 // Medida fixa dos gráficos do relatório: duas colunas dentro dos 180 mm úteis
@@ -90,8 +90,8 @@ export function GraficosTiros({ graficos }: { graficos: GraficoTiro[] }) {
             titulo={`Tiros de ${g.distancia.toLocaleString("pt-BR")} m`}
             sub={
               g.porData
-                ? `${g.pontos.length} treinos · melhor ${segundosTexto(melhor)}${melhor < 60 ? " s" : ""}`
-                : `Tiro a tiro do único treino registrado · melhor ${segundosTexto(melhor)}${melhor < 60 ? " s" : ""}`
+                ? `${g.pontos.length} treinos · melhor ${formatarTempo(melhor)}`
+                : `Tiro a tiro do único treino registrado · melhor ${formatarTempo(melhor)}`
             }
             legenda={
               <Legenda
@@ -120,7 +120,7 @@ export function GraficosTiros({ graficos }: { graficos: GraficoTiro[] }) {
               />
               <YAxis
                 reversed
-                tickFormatter={(v: number) => segundosTexto(v).replace(/,\d+$/, "")}
+                tickFormatter={(v: number) => formatarTempo(Math.round(v))}
                 tick={{ fontSize: 11, fill: CINZA }}
                 axisLine={false}
                 tickLine={false}

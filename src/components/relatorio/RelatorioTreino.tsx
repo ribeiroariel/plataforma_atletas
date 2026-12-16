@@ -4,21 +4,16 @@ import {
   formatarNumero,
   registrosDaSessao,
   registrosDoExercicio,
-  segundosTexto,
   textoValorRegistro,
   type RegistroMapa,
 } from "@/lib/treino/registros";
 import type { Relatorio, SessaoRelatorio } from "@/lib/treino/relatorio";
+import { formatarTempo } from "@/lib/tempo";
 import { GraficosCarga, GraficosTiros } from "./GraficosRelatorio";
 
 // A folha do relatório: pensada para A4 (180 mm úteis com as margens de
 // @page). Na tela aparece como uma folha sobre fundo cinza; na impressão,
 // só o conteúdo.
-
-// 28,40 s / 2:56,00
-function tempoTiro(seg: number): string {
-  return seg < 60 ? `${segundosTexto(seg)} s` : segundosTexto(seg);
-}
 
 function Numero({ valor, rotulo, nota }: { valor: string; rotulo: string; nota?: string }) {
   return (
@@ -111,7 +106,7 @@ function Exercicios({ s, registros }: { s: SessaoRelatorio; registros: RegistroM
                         </span>
                       )}
                       <span className="font-display text-[15px] leading-none font-extrabold tabular-nums">
-                        {ehTiro ? tempoTiro(feitos[n].valor * 60) : textoValorRegistro(feitos[n])}
+                        {textoValorRegistro(feitos[n])}
                         {feitos[n].reps ? <span className="text-[11px] text-ink/55">×{feitos[n].reps}</span> : null}
                       </span>
                     </span>
@@ -119,7 +114,7 @@ function Exercicios({ s, registros }: { s: SessaoRelatorio; registros: RegistroM
                   {ehCarga && <span className="rotulo ml-0.5 text-[8.5px] text-cinza">kg</span>}
                   {ehTiro && (
                     <span className="tabular-data ml-1 text-[9.5px] text-cinza">
-                      melhor {tempoTiro(Math.min(...tempos))} · média {tempoTiro(tempos.reduce((t, v) => t + v, 0) / tempos.length)}
+                      melhor {formatarTempo(Math.min(...tempos))} · média {formatarTempo(tempos.reduce((t, v) => t + v, 0) / tempos.length)}
                     </span>
                   )}
                   {melhor1RM > 0 && (

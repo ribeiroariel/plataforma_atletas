@@ -1,5 +1,6 @@
 import type { Metrica, OpcaoMetrica } from "@/lib/planilha/sugerirMetrica";
 import { numero } from "@/lib/actions/valores";
+import { formatarMinutos } from "@/lib/tempo";
 
 export type { Metrica };
 // reps: repetições daquela série (só existe pra carga, e só se o atleta informou).
@@ -198,8 +199,7 @@ export function distanciaDoTiro(texto: string): number | null {
 }
 
 // Valor de um registro já salvo, pronto pra exibir (sem a unidade "kg", que a
-// tela mostra uma vez por exercício). Tempo abaixo de 2 min é tiro: segundos
-// com centésimos.
+// tela mostra uma vez por exercício). Tempo no formato 3'28'' / 52,3''.
 export function textoValorRegistro(r: RegistroExercicio): string {
   switch (r.metrica) {
     case "kg":
@@ -211,6 +211,6 @@ export function textoValorRegistro(r: RegistroExercicio): string {
     case "corporal":
       return `${r.valor} reps`;
     case "tempo":
-      return r.valor < 2 ? `${segundosTexto(r.valor * 60)} s` : `${formatarNumero(r.valor)} min`;
+      return formatarMinutos(r.valor);
   }
 }
