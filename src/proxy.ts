@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
   const rotaProtegida =
     path.startsWith("/atleta") ||
     path.startsWith("/treinador") ||
-    path.startsWith("/feedback");
+    path.startsWith("/feedback") ||
+    path.startsWith("/relatorio");
 
   if (!user) {
     if (rotaProtegida) {
