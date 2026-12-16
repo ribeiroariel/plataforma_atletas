@@ -1,5 +1,5 @@
 import type { Metrica, OpcaoMetrica } from "@/lib/planilha/sugerirMetrica";
-import { numero } from "@/lib/actions/valores";
+import { formatarMinutos, lerTempo } from "@/lib/tempo";
 
 export type { Metrica };
 // reps: repetições daquela série (só existe pra carga, e só se o atleta informou).
@@ -103,9 +103,8 @@ export function rotuloOpcao(opcao: OpcaoMetrica): string {
     case "corporal":
       return "Peso corporal";
     case "tempo_min":
-      return "Minutos";
     case "tempo_seg":
-      return "Segundos";
+      return "Tempo";
     case "distancia":
       return "Km";
     case "pace":
@@ -119,10 +118,10 @@ export function unidadeOpcao(opcao: OpcaoMetrica): string {
       return "kg";
     case "corporal":
       return "reps";
+    // O tempo já vem escrito com as marcas (3'28'', 52,3''): sem unidade.
     case "tempo_min":
-      return "min";
     case "tempo_seg":
-      return "s";
+      return "";
     case "distancia":
       return "km";
     case "pace":
@@ -146,15 +145,16 @@ export function formatarNumero(valor: number, casas = 1): string {
 export function textoDoRegistro(registro: RegistroExercicio | undefined, opcao: OpcaoMetrica): string {
   if (!registro) return "";
   if (registro.metrica === "pace") return minutosParaPace(registro.valor);
-  if (opcao === "tempo_seg") return segundosTexto(registro.valor * 60);
+  if (registro.metrica === "tempo" || opcao === "tempo_min" || opcao === "tempo_seg") return formatarMinutos(registro.valor);
   return String(registro.valor).replace(".", ",");
 }
 
-// O servidor sempre trata "tempo" como minutos — quando a opção escolhida é
-// segundos (tiros curtos, ex.: 200/300/400m), convertemos antes de enviar.
+// O servidor sempre trata "tempo" como minutos decimais. O atleta digita
+// 3:28, 3'28'' ou só 52,3 (número sem marca = segundos nos tiros curtos e
+// minutos na corrida longa); convertemos antes de enviar.
 export function valorParaServidor(bruto: string, opcao: OpcaoMetrica): string {
-  if (opcao !== "tempo_seg") return bruto;
-  const segundos = numero(bruto);
+  if (opcao !== "tempo_seg" && opcao !== "tempo_min") return bruto;
+  const segundos = lerTempo(bruto, opcao === "tempo_seg" ? "seg" : "min");
   if (segundos === null) return bruto;
   return String(segundos / 60);
 }
@@ -237,6 +237,8 @@ export function normalizarRotulo(texto: string): string {
 }
 
 // Tempo de tiro em segundos, com centésimos: 28.4 -> "28,40"; 75.3 -> "1:15,30".
+// @deprecated Use formatarTempo de "@/lib/tempo" (3'28'', 52,3''), o formato
+// único do site. Fica só pra não quebrar quem ainda importa.
 export function segundosTexto(seg: number): string {
   const v = Math.round(seg * 100) / 100;
   if (v < 60) return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

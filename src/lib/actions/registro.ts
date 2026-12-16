@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { lerTempo } from "@/lib/tempo";
 import { createClient } from "@/lib/supabase/server";
 import { getAthleteId } from "@/lib/supabase/athlete";
 import { paceParaMinutos, numero } from "./valores";
@@ -40,7 +41,9 @@ export async function registrarTreino(
   if (tipo === "academia" || tipo === "cardio") {
     const variavel = tipo === "academia" ? "volume_carga" : "tempo";
     const unidade = tipo === "academia" ? "kg" : "min";
-    const valor = numero(valorBruto);
+    // Cardio: tempo em minutos (aceita 45, 45' ou 1:05:30 — ver lerTempo).
+    const segundos = tipo === "cardio" ? lerTempo(valorBruto, "min") : null;
+    const valor = tipo === "cardio" ? (segundos !== null ? segundos / 60 : null) : numero(valorBruto);
     if (valor === null || valor <= 0) {
       return { erro: "O valor precisa ser um número positivo." };
     }
@@ -62,7 +65,9 @@ export async function registrarTreino(
     if (modoSegundo === "pace") {
       pace = paceParaMinutos(segundoBruto);
     } else {
-      const tempo = numero(segundoBruto);
+      // Tempo total da corrida: 55, 55' ou 54:30 (ver lerTempo), em minutos.
+      const seg = lerTempo(segundoBruto, "min");
+      const tempo = seg !== null ? seg / 60 : null;
       pace = tempo !== null && tempo > 0 ? tempo / distancia : null;
     }
     if (pace === null || pace <= 0) {

@@ -4,6 +4,7 @@ import { buscarHistorico } from "@/lib/treino/historico";
 import { formatarNumero, normalizarRotulo } from "@/lib/treino/registros";
 import { estimar1RM } from "@/lib/treino/rm";
 import { dataCurta } from "@/lib/datas";
+import { formatarTempo } from "@/lib/tempo";
 import { GraficoExercicio, type PontoExercicio } from "@/components/evolucao/GraficoExercicio";
 
 // Histórico de um exercício: todas as cargas que o atleta já lançou nele,
@@ -134,7 +135,7 @@ export default async function ExercicioPage({
                               {s.reps ? <span className="text-xs text-cinza">×{s.reps}</span> : null}
                               {s.descanso ? (
                                 <span className="ml-1.5 text-[11px] text-cinza tabular-nums" title="Intervalo antes desta série">
-                                  · int. {Math.floor(s.descanso / 60)}:{String(s.descanso % 60).padStart(2, "0")}
+                                  · int. {formatarTempo(s.descanso)}
                                 </span>
                               ) : null}
                             </span>

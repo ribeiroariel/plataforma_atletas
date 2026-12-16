@@ -445,6 +445,18 @@ create policy training_data_insert_athlete_own
     )
   );
 
+-- DELETE: o atleta dono. Sem isso, apagar a última série de um dia deixava o
+-- total do dia (volume) sobrando aqui: o RLS ignorava o delete sem erro.
+drop policy if exists training_data_delete_athlete_own on public.training_data;
+create policy training_data_delete_athlete_own
+  on public.training_data for delete
+  to authenticated
+  using (
+    athlete_id in (
+      select a.id from public.athletes a where a.user_id = auth.uid()
+    )
+  );
+
 drop policy if exists training_data_update_athlete_own on public.training_data;
 create policy training_data_update_athlete_own
   on public.training_data for update

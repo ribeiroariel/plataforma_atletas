@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
+import { formatarMinutos } from "@/lib/tempo";
 import { Line, LineChart, ResponsiveContainer } from "recharts";
 import type { PontoSemana, Resumo } from "@/lib/evolucao/agregarSemana";
 
@@ -43,9 +44,9 @@ export function CartaoResumo({
       <div className="flex items-end justify-between gap-3">
         <div className="flex items-baseline gap-1">
           <span className="font-display text-3xl font-bold text-track-night">
-            {formatarNumero(resumo.total)}
+            {unidade === "min" ? formatarMinutos(resumo.total) : formatarNumero(resumo.total)}
           </span>
-          <span className="text-xs text-track-fog">{unidade}</span>
+          {unidade !== "min" && <span className="text-xs text-track-fog">{unidade}</span>}
         </div>
         <div className="h-8 w-20 shrink-0 opacity-80">
           <ResponsiveContainer width="100%" height="100%">

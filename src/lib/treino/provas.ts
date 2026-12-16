@@ -1,3 +1,4 @@
+import { formatarTempo } from "@/lib/tempo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Prova = { id: string; athleteId: string; nome: string; data: string; local: string | null };
@@ -63,12 +64,8 @@ export function textoContagem(dias: number): string {
 
 // Tempo: até 60 s mostra "10,85 s"; acima vira "1:58,30".
 export function formatarMarca(valor: number, unidade: Marca["unidade"]): string {
-  if (unidade === "s") {
-    if (valor < 60) return `${valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
-    const min = Math.floor(valor / 60);
-    const seg = valor - min * 60;
-    return `${min}:${seg.toLocaleString("pt-BR", { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
+  // Marca de tempo com centésimos, no formato único do site: 10,80'' / 1'52,30''.
+  if (unidade === "s") return formatarTempo(valor, 2);
   if (unidade === "m") return `${valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
   return `${valor.toLocaleString("pt-BR")} pts`;
 }

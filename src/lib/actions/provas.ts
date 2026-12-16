@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { lerTempo } from "@/lib/tempo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { getAthleteId } from "@/lib/supabase/athlete";
@@ -58,14 +59,12 @@ export async function removerProva(id: string): Promise<Resultado> {
   return { ok: true };
 }
 
-// Converte "10,85", "10.85" ou "1:58,30" (min:seg) em número. Para tempos o
+// Converte "10,85", "10.85", "1:58,30" ou "1'58,30''" (min:seg) em número. Para tempos o
 // resultado é sempre em segundos.
 function valorDaMarca(texto: string, unidade: string): number | null {
   const limpo = texto.trim();
-  if (unidade === "s") {
-    const minSeg = limpo.match(/^(\d+):(\d{1,2}(?:[.,]\d+)?)$/);
-    if (minSeg) return Number(minSeg[1]) * 60 + Number(minSeg[2].replace(",", "."));
-  }
+  // Tempo: aceita 1:58,30, 1'58,30'', 10,85 (segundos) — ver lerTempo.
+  if (unidade === "s") return lerTempo(limpo, "seg");
   return numero(limpo);
 }
 

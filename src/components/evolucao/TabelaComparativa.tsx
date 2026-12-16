@@ -1,4 +1,5 @@
 import { serieSemanal, type LinhaTrainingData } from "@/lib/evolucao/agregarSemana";
+import { formatarComUnidade } from "@/lib/tempo";
 import { METRICAS } from "@/lib/evolucao/metricas";
 
 function formatarSemana(semanaIso: string) {
@@ -44,7 +45,7 @@ export function TabelaComparativa({ dados }: { dados: LinhaTrainingData[] }) {
                   return (
                     <td key={s} className="tabular-data py-2 pr-3 text-right text-white">
                       {v !== undefined
-                        ? `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${l.unidade}`
+                        ? formatarComUnidade(v, l.unidade)
                         : "—"}
                     </td>
                   );

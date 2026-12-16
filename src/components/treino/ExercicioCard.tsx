@@ -19,7 +19,6 @@ import {
   formatarNumero,
   novoRecorde,
   rotuloOpcao,
-  segundosTexto,
   textoDoRegistro,
   unidadeOpcao,
   valorParaServidor,
@@ -27,6 +26,7 @@ import {
 } from "@/lib/treino/registros";
 import { descreverAnilhas, estimar1RM, montarBarra } from "@/lib/treino/rm";
 import { BarraAnilhas } from "@/components/ferramentas/BarraAnilhas";
+import { formatarMinutos, formatarTempo } from "@/lib/tempo";
 import { repsAlvo, sugerirCarga, type EntradaRecente } from "@/lib/treino/sugestao";
 
 type Status = "idle" | "salvando" | "salvo" | "erro";
@@ -59,11 +59,6 @@ function agoraMs(): number {
 
 function kgTexto(kg: number): string {
   return String(Math.round(kg * 100) / 100).replace(".", ",");
-}
-
-// 95 -> "1:35"
-function tempoTexto(seg: number): string {
-  return `${Math.floor(seg / 60)}:${String(Math.round(seg % 60)).padStart(2, "0")}`;
 }
 
 function ehTiroUsado(opcao: OpcaoMetrica): boolean {
@@ -134,6 +129,7 @@ export function ExercicioCard({
   const ehCarga = opcao === "kg";
   const ehCorporal = opcao === "corporal";
   const ehTiro = opcao === "tempo_seg";
+  const ehTempo = ehTiro || opcao === "tempo_min";
   // Carga, peso corporal e tiros são registrados um a um (série ou tiro).
   const porSerie = ehCarga || ehCorporal || ehTiro;
   // Botões − e + só fazem sentido pra carga e repetições.
@@ -286,6 +282,12 @@ export function ExercicioCard({
     const jaExistia = !!salvos[serie];
     const valor = metrica === "pace" ? paceParaMinutos(bruto) : numero(paraServidor);
     ultimoSalvo.current[serie] = assinatura;
+    // Tempo digitado como "3:28" ou "208" volta escrito do jeito padrão (3'28'').
+    if (metrica === "tempo" && valor !== null) {
+      const padrao = formatarMinutos(valor);
+      ultimoSalvo.current[serie] = `${opcaoUsada}|${padrao}|${repsTexto.trim()}`;
+      setTextos((t) => (t[serie] === texto ? { ...t, [serie]: padrao } : t));
+    }
     marcar(serie, "salvo");
     if (valor !== null) {
       // O intervalo é do momento em que a série foi gravada pela 1ª vez:
@@ -417,7 +419,7 @@ export function ExercicioCard({
     if (crono.serie !== serie) return;
     const segundos = (agoraMs() - crono.inicio) / 1000;
     setCrono(null);
-    const texto = segundos.toFixed(2).replace(".", ",");
+    const texto = formatarTempo(Math.round(segundos * 100) / 100, 2);
     setTextos((t) => ({ ...t, [serie]: texto }));
     void salvar(serie, texto);
   }
@@ -584,8 +586,8 @@ export function ExercicioCard({
         {ehTiro && temposAnteriores.length > 0 && feitas === 0 && (
           <p className="rounded-xl bg-white px-3 py-2 text-xs text-cinza ring-1 ring-ash">
             <span className="rotulo mr-2 text-[10px] text-ink/50">Semana passada</span>
-            <span className="tabular-data text-ink">{temposAnteriores.map(segundosTexto).join(" · ")} s</span>
-            <span> · média {segundosTexto(mediaDe(temposAnteriores))} s</span>
+            <span className="tabular-data text-ink">{temposAnteriores.map((t) => formatarTempo(t)).join(" · ")}</span>
+            <span> · média {formatarTempo(mediaDe(temposAnteriores))}</span>
           </p>
         )}
 
@@ -609,7 +611,7 @@ export function ExercicioCard({
                       title={`Intervalo antes da ${nomeSerie.toLowerCase()} ${serie}`}
                     >
                       <span className="sr-only">Intervalo antes: </span>
-                      {tempoTexto(salvos[serie].descanso ?? 0)}
+                      {formatarTempo(salvos[serie].descanso ?? 0)}
                     </span>
                   ) : null}
                 </span>
@@ -636,18 +638,22 @@ export function ExercicioCard({
                     : ehCorporal
                       ? `Repetições da série ${serie}`
                       : ehTiro
-                        ? `Tempo do tiro ${serie} em segundos`
+                        ? `Tempo do tiro ${serie} (ex.: 3:28 ou 52,3)`
                       : `${rotuloOpcao(opcao)} de ${unidade.rotulo}`}
                 </label>
                 <input
                   id={`${idBase}-${serie}`}
                   type="text"
-                  inputMode={opcao === "pace" ? "text" : ehCorporal ? "numeric" : "decimal"}
+                  // Tempo precisa do teclado com ":" e "'" (3:28, 3'28'').
+                  inputMode={opcao === "pace" || ehTempo ? "text" : ehCorporal ? "numeric" : "decimal"}
                   autoComplete="off"
                   readOnly={rodando}
-                  value={rodando && crono ? ((crono.agora - crono.inicio) / 1000).toFixed(1).replace(".", ",") : texto}
+                  value={rodando && crono ? formatarTempo(Math.floor((crono.agora - crono.inicio) / 100) / 10, 1) : texto}
                   // Tiro não tem sugestão: o tempo tem que ser o de hoje.
-                  placeholder={sugerido || (opcao === "pace" ? "5:30" : ehTiro ? "0,00" : "0")}
+                  placeholder={
+                    sugerido ||
+                    (opcao === "pace" ? "5:30" : ehTiro && (distancia ?? 0) < 600 ? "0,00" : ehTempo ? "0'00''" : "0")
+                  }
                   onChange={(e) => digitar(serie, e.target.value)}
                   onBlur={(e) => {
                     if (!rodando) void salvar(serie, e.target.value);
@@ -753,16 +759,16 @@ export function ExercicioCard({
               const dif = temposAnteriores.length ? media - mediaAntes : null;
               const queda = temposHoje.length > 1 ? temposHoje[temposHoje.length - 1] - temposHoje[0] : null;
               return [
-                { r: "Melhor", v: `${segundosTexto(melhor)} s`, d: distancia ? `${(distancia / melhor).toFixed(2).replace(".", ",")} m/s` : undefined },
+                { r: "Melhor", v: formatarTempo(melhor), d: distancia ? `${(distancia / melhor).toFixed(2).replace(".", ",")} m/s` : undefined },
                 {
                   r: "Média",
-                  v: `${segundosTexto(media)} s`,
-                  d: dif !== null ? `${dif <= 0 ? "−" : "+"}${segundosTexto(Math.abs(dif))} s vs sem. passada` : undefined,
+                  v: formatarTempo(media),
+                  d: dif !== null ? `${dif <= 0 ? "−" : "+"}${formatarTempo(Math.abs(dif))} vs sem. passada` : undefined,
                   bom: dif !== null && dif <= 0,
                 },
                 {
                   r: "Queda",
-                  v: queda !== null ? `${queda > 0 ? "+" : queda < 0 ? "−" : ""}${segundosTexto(Math.abs(queda))} s` : "—",
+                  v: queda !== null ? `${queda > 0 ? "+" : queda < 0 ? "−" : ""}${formatarTempo(Math.abs(queda))}` : "—",
                   d: queda !== null ? "do 1º ao último tiro" : "precisa de 2 tiros",
                 },
               ].map((n) => (

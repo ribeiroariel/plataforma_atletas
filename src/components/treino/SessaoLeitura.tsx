@@ -8,11 +8,11 @@ import {
   normalizarRotulo,
   registrosDaSessao,
   registrosDoExercicio,
-  segundosTexto,
   volumeDaSessao,
   type RegistroExercicio,
   type RegistroMapa,
 } from "@/lib/treino/registros";
+import { formatarMinutos, formatarTempo } from "@/lib/tempo";
 
 function valorDoRegistro(r: RegistroExercicio): string {
   switch (r.metrica) {
@@ -25,7 +25,7 @@ function valorDoRegistro(r: RegistroExercicio): string {
     case "corporal":
       return `${r.valor} reps`;
     case "tempo":
-      return r.valor < 2 ? `${segundosTexto(r.valor * 60)} s` : `${formatarNumero(r.valor)} min`;
+      return formatarMinutos(r.valor);
   }
 }
 
@@ -249,10 +249,10 @@ export function SessaoLeitura({
                       {ehCarga && <span className="rotulo ml-1 text-cinza">kg</span>}
                       {ehTiro && (
                         <span className="tabular-data ml-2 text-[11px] text-cinza">
-                          melhor {segundosTexto(Math.min(...tempos))} s · média{" "}
-                          {segundosTexto(tempos.reduce((t, v) => t + v, 0) / tempos.length)} s · queda{" "}
+                          melhor {formatarTempo(Math.min(...tempos))} · média{" "}
+                          {formatarTempo(tempos.reduce((t, v) => t + v, 0) / tempos.length)} · queda{" "}
                           {tempos[tempos.length - 1] - tempos[0] >= 0 ? "+" : "−"}
-                          {segundosTexto(Math.abs(tempos[tempos.length - 1] - tempos[0]))} s
+                          {formatarTempo(Math.abs(tempos[tempos.length - 1] - tempos[0]))}
                         </span>
                       )}
                       {melhor1RM > 0 && (

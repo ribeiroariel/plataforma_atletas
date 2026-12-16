@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
+import { formatarComUnidade } from "@/lib/tempo";
 import {
   Area,
   AreaChart,
@@ -35,7 +36,7 @@ function TooltipPersonalizado({
   return (
     <div className="rounded-[var(--radius-badge)] border border-track-fog/30 bg-white px-3 py-2 text-xs shadow-sm">
       <p className="font-semibold text-track-night">
-        {ponto.total.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} {unidade}
+        {formatarComUnidade(ponto.total, unidade)}
       </p>
       <p className="text-track-fog">semana de {formatarSemana(ponto.semana)}</p>
     </div>
