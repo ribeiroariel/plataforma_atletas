@@ -56,7 +56,7 @@ export function Sidebar({
   return (
     <>
       {/* Topo — celular */}
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-4 py-2.5 md:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-pista px-4 py-2.5 md:hidden">
         <Marca />
         <div className="flex items-center gap-2">
           {troca && (
@@ -77,7 +77,7 @@ export function Sidebar({
                 aria-label={item.label}
                 title={item.label}
                 className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${
-                  ativo(item) ? "text-tartan" : "text-white/60 hover:text-white"
+                  ativo(item) ? "text-tartan" : "text-white/80 hover:text-white"
                 }`}
               >
                 {item.icon}
@@ -88,7 +88,7 @@ export function Sidebar({
             <button
               type="submit"
               aria-label="Sair da conta"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white"
             >
               {IconeSair}
             </button>
@@ -99,7 +99,7 @@ export function Sidebar({
       {/* Abas — celular */}
       <nav
         aria-label="Navegação principal"
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-white/10 bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-white/10 bg-pista/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
         {itens.filter((item) => !item.soTopo).map((item) => {
           const on = ativo(item);
@@ -109,7 +109,7 @@ export function Sidebar({
               href={item.href}
               aria-current={on ? "page" : undefined}
               className={`relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                on ? "text-white" : "text-white/45"
+                on ? "text-white" : "text-white/75"
               }`}
             >
               <span
@@ -126,7 +126,7 @@ export function Sidebar({
       </nav>
 
       {/* Lateral — computador */}
-      <aside className="raias sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-ink p-5 text-white md:flex">
+      <aside className="raias sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-pista p-5 text-white md:flex">
         <div className="pt-1 pb-8">
           <Marca />
         </div>
@@ -140,7 +140,7 @@ export function Sidebar({
                 href={item.href}
                 aria-current={on ? "page" : undefined}
                 className={`group flex items-center gap-3 rounded-[var(--radius-badge)] px-2 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-tartan focus-visible:outline-none ${
-                  on ? "bg-white text-ink" : "text-white/60 hover:bg-white/10 hover:text-white"
+                  on ? "bg-white text-ink" : "text-white/80 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <span
@@ -171,14 +171,14 @@ export function Sidebar({
           <FotoPerfil nome={nome} avatarUrl={avatarUrl} tamanho={38} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{nome || titulo}</p>
-            <p className="rotulo text-white/40">{titulo}</p>
+            <p className="rotulo text-white/70">{titulo}</p>
           </div>
           <form action={logout}>
             <button
               type="submit"
               aria-label="Sair da conta"
               title="Sair"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white"
             >
               {IconeSair}
             </button>

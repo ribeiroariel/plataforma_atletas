@@ -45,7 +45,7 @@ export function FotoRotativa({
   }, [fotos.length, intervalo]);
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-ink" aria-hidden>
+    <div className="absolute inset-0 overflow-hidden bg-pista" aria-hidden>
       {fotos.map((foto, i) => {
         if (i !== primeira && !carregarTodas) return null;
         const on = i === ativa;

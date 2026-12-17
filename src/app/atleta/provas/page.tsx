@@ -21,7 +21,7 @@ export default async function ProvasPage() {
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-ink px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
+      <header className="raias bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
         <div className="mx-auto w-full max-w-4xl">
           <p className="rotulo text-tartan">Provas e marcas</p>
           {proxima ? (
@@ -30,7 +30,7 @@ export default async function ProvasPage() {
                 {textoContagem(diasAte(proxima.data, hoje))}
               </h1>
               <p className="mt-3 text-lg font-semibold">{proxima.nome}</p>
-              <p className="tabular-data text-xs text-white/55">
+              <p className="tabular-data text-xs text-white/80">
                 {diaDaSemanaLongo(proxima.data)}, {dataCurta(proxima.data)}
                 {proxima.local ? ` · ${proxima.local}` : ""}
               </p>

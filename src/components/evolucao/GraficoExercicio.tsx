@@ -17,11 +17,11 @@ function Dica({ active, payload }: { active?: boolean; payload?: { payload: Pont
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
-    <div className="rounded-xl bg-ink px-3 py-2 text-xs text-white shadow-lg">
-      <p className="rotulo text-[10px] text-white/55">{dataCurta(p.data)}</p>
+    <div className="rounded-xl bg-pista px-3 py-2 text-xs text-white shadow-lg">
+      <p className="rotulo text-[10px] text-white/80">{dataCurta(p.data)}</p>
       <p className="font-display text-lg font-extrabold">{num(p.maior)} kg</p>
       {p.rm ? <p className="text-white/70">1RM est. {num(p.rm)} kg</p> : null}
-      <p className="text-white/55">soma das séries {num(p.soma)} kg</p>
+      <p className="text-white/80">soma das séries {num(p.soma)} kg</p>
     </div>
   );
 }

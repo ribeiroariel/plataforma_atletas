@@ -40,7 +40,7 @@ export default async function EvolucaoPage() {
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-ink px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
+      <header className="raias bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
           <div>
             <p className="rotulo text-tartan">Evolução</p>
@@ -57,7 +57,7 @@ export default async function EvolucaoPage() {
               { valor: kmTotal > 0 ? formatarNumero(kmTotal) : "—", rotulo: "Km percorridos" },
             ].map((n) => (
               <div key={n.rotulo} className="flex min-w-0 flex-col-reverse gap-1">
-                <dt className="rotulo text-white/45">{n.rotulo}</dt>
+                <dt className="rotulo text-white/75">{n.rotulo}</dt>
                 <dd className="font-display truncate text-3xl leading-none font-black tabular-nums sm:text-5xl">{n.valor}</dd>
               </div>
             ))}

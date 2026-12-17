@@ -61,10 +61,10 @@ export default async function TreinadorPage() {
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-ink px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
+      <header className="raias bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-7">
           <div className="animate-subir">
-            <p className="rotulo text-white/55">
+            <p className="rotulo text-white/80">
               {diaDaSemanaLongo(hoje)} · {diaDoMes(hoje)} de {mesLongo(hoje)}
             </p>
             <h1 className="font-display mt-2 text-5xl leading-[0.92] font-black uppercase sm:text-7xl">
@@ -76,7 +76,7 @@ export default async function TreinadorPage() {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-5 border-t border-white/10 pt-5 lg:grid-cols-4">
             {numeros.map((n) => (
               <div key={n.rotulo} className="flex flex-col-reverse gap-1">
-                <dt className="rotulo text-white/45">{n.rotulo}</dt>
+                <dt className="rotulo text-white/75">{n.rotulo}</dt>
                 <dd className="font-display text-4xl leading-none font-black tabular-nums sm:text-5xl">{n.valor}</dd>
               </div>
             ))}

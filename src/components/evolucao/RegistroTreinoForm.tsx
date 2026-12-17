@@ -95,13 +95,13 @@ export function RegistroTreinoForm() {
             </div>
 
             <label className="flex flex-col gap-1 text-sm text-track-night">
-              {modoSegundo === "pace" ? "Pace (min/km)" : "Tempo (min)"}
+              {modoSegundo === "pace" ? "Pace (min/km)" : "Tempo"}
               <input
                 type="text"
                 name="segundo"
                 required
-                inputMode="decimal"
-                placeholder={modoSegundo === "pace" ? "ex.: 5:30" : "ex.: 55"}
+                inputMode="text"
+                placeholder={modoSegundo === "pace" ? "ex.: 5:30" : "ex.: 54:30"}
                 className="rounded-[var(--radius-badge)] border border-track-fog/40 bg-white px-3 py-2 text-track-night outline-none focus:border-stadium-blue focus:ring-2 focus:ring-stadium-blue/30"
               />
             </label>

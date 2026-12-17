@@ -445,6 +445,18 @@ create policy training_data_insert_athlete_own
     )
   );
 
+-- DELETE: o atleta dono. Sem isso, apagar a última série de um dia deixava o
+-- total do dia (volume) sobrando aqui: o RLS ignorava o delete sem erro.
+drop policy if exists training_data_delete_athlete_own on public.training_data;
+create policy training_data_delete_athlete_own
+  on public.training_data for delete
+  to authenticated
+  using (
+    athlete_id in (
+      select a.id from public.athletes a where a.user_id = auth.uid()
+    )
+  );
+
 drop policy if exists training_data_update_athlete_own on public.training_data;
 create policy training_data_update_athlete_own
   on public.training_data for update
@@ -820,6 +832,13 @@ begin
       unique (training_plan_id, session_key, item_index, serie);
   end if;
 end $$;
+
+-- descanso_seg: intervalo real antes da série, em segundos (tempo entre
+-- gravar a série anterior do mesmo exercício e esta). Ver
+-- migrations/2026-12-16_descanso_series.sql.
+alter table public.exercise_logs
+  add column if not exists descanso_seg integer
+  check (descanso_seg is null or (descanso_seg between 1 and 1800));
 
 alter table public.exercise_logs enable row level security;
 alter table public.exercise_logs force row level security;

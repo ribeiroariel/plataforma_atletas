@@ -54,7 +54,7 @@ export function BarraRelatorio({
   const botao = "min-h-[40px] rounded-md border border-white/20 px-3 text-sm transition-colors hover:bg-white/10";
 
   return (
-    <div className="sticky top-0 z-10 bg-ink text-white print:hidden">
+    <div className="sticky top-0 z-10 bg-pista text-white print:hidden">
       <div className="mx-auto flex w-full max-w-[210mm] flex-wrap items-center gap-2 px-4 py-3">
         <Link href={voltar} className="mr-auto flex min-h-[40px] items-center text-sm text-white/70 hover:text-white">
           ← Voltar
@@ -90,16 +90,16 @@ export function BarraRelatorio({
               value={data}
               onChange={(e) => e.target.value && ir(escopo, e.target.value)}
               aria-label="Data"
-              className="min-h-[40px] rounded-md border border-white/20 bg-ink px-2 text-sm text-white [color-scheme:dark]"
+              className="min-h-[40px] rounded-md border border-white/20 bg-pista px-2 text-sm text-white [color-scheme:dark]"
             />
             <button type="button" aria-label="Próximo" onClick={() => ir(escopo, deslocar(data, escopo, 1))} className={botao}>
               ›
             </button>
-            <span className="text-sm text-white/60">{rotulo}</span>
+            <span className="text-sm text-white/80">{rotulo}</span>
           </div>
         )}
 
-        <p className="w-full text-[11px] text-white/50">
+        <p className="w-full text-[11px] text-white/75">
           Em “Baixar PDF”, escolha <strong className="text-white/75">Salvar como PDF</strong> no destino da impressão.
         </p>
       </div>

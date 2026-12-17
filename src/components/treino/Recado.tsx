@@ -39,8 +39,8 @@ export function Recado({
       {respostas.length > 0 && (
         <ul className="mt-1 flex flex-col gap-2 border-l-2 border-ash pl-3">
           {respostas.map((r) => (
-            <li key={r.id} className={`rounded-xl px-3 py-2 text-sm ${r.meu ? "bg-ink text-white" : "bg-bone text-ink/85"}`}>
-              <span className={`rotulo mr-2 text-[10px] ${r.meu ? "text-white/55" : "text-cinza"}`}>
+            <li key={r.id} className={`rounded-xl px-3 py-2 text-sm ${r.meu ? "bg-pista text-white" : "bg-bone text-ink/85"}`}>
+              <span className={`rotulo mr-2 text-[10px] ${r.meu ? "text-white/80" : "text-cinza"}`}>
                 {r.meu ? "Você" : r.autor} · {dataCurta(r.quando)}
               </span>
               <span className="break-words">{r.texto}</span>
@@ -76,7 +76,7 @@ export function Recado({
             <button
               type="submit"
               disabled={pendente || resposta.trim().length === 0}
-              className="h-10 rounded-full bg-ink px-4 text-xs font-bold tracking-wide text-white uppercase transition-colors hover:bg-ink-3 disabled:opacity-40"
+              className="h-10 rounded-full bg-pista px-4 text-xs font-bold tracking-wide text-white uppercase transition-colors hover:bg-pista-3 disabled:opacity-40"
             >
               {pendente ? "Enviando…" : "Responder"}
             </button>

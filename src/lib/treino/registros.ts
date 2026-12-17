@@ -1,10 +1,45 @@
 import type { Metrica, OpcaoMetrica } from "@/lib/planilha/sugerirMetrica";
-import { numero } from "@/lib/actions/valores";
-import { formatarMinutos } from "@/lib/tempo";
+import { formatarMinutos, lerTempo } from "@/lib/tempo";
 
 export type { Metrica };
 // reps: repetições daquela série (só existe pra carga, e só se o atleta informou).
-export type RegistroExercicio = { metrica: Metrica; valor: number; data: string; reps?: number };
+// descanso: intervalo real antes daquela série, em segundos (tempo entre gravar
+// a série anterior do mesmo exercício e esta).
+export type RegistroExercicio = { metrica: Metrica; valor: number; data: string; reps?: number; descanso?: number };
+
+// Recorde de carga de um exercício, com o que dá pra saber "qual era o
+// recorde antes desta sessão": a sessão onde ele foi feito e o maior valor
+// de todas as outras sessões.
+export type RecordeExercicio = { kg: number; sessao: string; semEla: number };
+
+export function idSessao(planoId: string, sessionKey: string): string {
+  return `${planoId}|${sessionKey}`;
+}
+
+// Maior carga que o atleta tinha ANTES desta sessão (o que ele lançou hoje
+// não conta, senão corrigir uma série errada nunca tiraria o recorde).
+export function recordeAntesDaSessao(
+  recorde: RecordeExercicio | undefined,
+  planoId: string,
+  sessionKey: string,
+): number | undefined {
+  if (!recorde) return undefined;
+  const antes = recorde.sessao === idSessao(planoId, sessionKey) ? recorde.semEla : recorde.kg;
+  return antes > 0 ? antes : undefined;
+}
+
+// Maior carga registrada agora nas séries de um exercício.
+export function maiorCargaDasSeries(series: Record<number, RegistroExercicio>): number {
+  return Object.values(series).reduce((max, r) => (r.metrica === "kg" ? Math.max(max, r.valor) : max), 0);
+}
+
+// Novo recorde do dia: derivado das séries salvas neste momento. Corrigir ou
+// apagar a série faz o recorde sumir junto.
+export function novoRecorde(series: Record<number, RegistroExercicio>, recordeAnterior: number | undefined): number | null {
+  if (!recordeAnterior || recordeAnterior <= 0) return null;
+  const hoje = maiorCargaDasSeries(series);
+  return hoje > recordeAnterior ? hoje : null;
+}
 // Mapa de registros já salvos: chave = `${sessionKey}:${itemIndex}:${serie}`.
 export type RegistroMapa = Record<string, RegistroExercicio>;
 
@@ -68,9 +103,8 @@ export function rotuloOpcao(opcao: OpcaoMetrica): string {
     case "corporal":
       return "Peso corporal";
     case "tempo_min":
-      return "Minutos";
     case "tempo_seg":
-      return "Segundos";
+      return "Tempo";
     case "distancia":
       return "Km";
     case "pace":
@@ -84,10 +118,10 @@ export function unidadeOpcao(opcao: OpcaoMetrica): string {
       return "kg";
     case "corporal":
       return "reps";
+    // O tempo já vem escrito com as marcas (3'28'', 52,3''): sem unidade.
     case "tempo_min":
-      return "min";
     case "tempo_seg":
-      return "s";
+      return "";
     case "distancia":
       return "km";
     case "pace":
@@ -111,15 +145,16 @@ export function formatarNumero(valor: number, casas = 1): string {
 export function textoDoRegistro(registro: RegistroExercicio | undefined, opcao: OpcaoMetrica): string {
   if (!registro) return "";
   if (registro.metrica === "pace") return minutosParaPace(registro.valor);
-  if (opcao === "tempo_seg") return segundosTexto(registro.valor * 60);
+  if (registro.metrica === "tempo" || opcao === "tempo_min" || opcao === "tempo_seg") return formatarMinutos(registro.valor);
   return String(registro.valor).replace(".", ",");
 }
 
-// O servidor sempre trata "tempo" como minutos — quando a opção escolhida é
-// segundos (tiros curtos, ex.: 200/300/400m), convertemos antes de enviar.
+// O servidor sempre trata "tempo" como minutos decimais. O atleta digita
+// 3:28, 3'28'' ou só 52,3 (número sem marca = segundos nos tiros curtos e
+// minutos na corrida longa); convertemos antes de enviar.
 export function valorParaServidor(bruto: string, opcao: OpcaoMetrica): string {
-  if (opcao !== "tempo_seg") return bruto;
-  const segundos = numero(bruto);
+  if (opcao !== "tempo_seg" && opcao !== "tempo_min") return bruto;
+  const segundos = lerTempo(bruto, opcao === "tempo_seg" ? "seg" : "min");
   if (segundos === null) return bruto;
   return String(segundos / 60);
 }
@@ -145,6 +180,17 @@ export function detectarNumeroSeries(detalhe?: string): number {
 // Tempo de descanso (em segundos) lido do texto da planilha, ex.:
 // "desc.: 2-3min" -> 150, "descanso 90s" -> 90. Faixas viram o ponto médio.
 // Sem nada reconhecível, devolve null.
+// Um tempo em notação de cronômetro: 1'30'' -> 90, 45'' -> 45, 2' -> 120.
+function segundosCrono(texto: string): number | null {
+  const minSeg = texto.match(/(\d+)\s*['′’]\s*(\d{1,2})\s*(?:''|"|″|”)/);
+  if (minSeg) return Number(minSeg[1]) * 60 + Number(minSeg[2]);
+  const soSeg = texto.match(/(\d+)\s*(?:''|"|″|”)/);
+  if (soSeg) return Number(soSeg[1]);
+  const soMin = texto.match(/(\d+(?:[.,]\d+)?)\s*['′’]/);
+  if (soMin) return Math.round(Number(soMin[1].replace(",", ".")) * 60);
+  return null;
+}
+
 export function detectarDescanso(detalhe?: string): number | null {
   if (!detalhe) return null;
   // Vale a ÚLTIMA menção: em "pausa de 1'' em cima, pausa 60''" a primeira é
@@ -155,6 +201,15 @@ export function detectarDescanso(detalhe?: string): number | null {
 
   // Notação de cronômetro: 1'30'' = 90s, 90'' = 90s, 3' = 3min.
   const dentroDoLimite = (seg: number) => (seg > 0 && seg <= 900 ? seg : null);
+  // Faixa em notação de cronômetro ("30''-1'", "1'-1'30''"): vale a média,
+  // como nas faixas em min/seg abaixo.
+  const tempo = String.raw`(\d+\s*['′’]\s*\d{1,2}\s*(?:''|"|″|”)|\d+\s*(?:''|"|″|”)|\d+(?:[.,]\d+)?\s*['′’])`;
+  const faixaCrono = trecho[1].match(new RegExp(`${tempo}\\s*(?:-|a|–)\\s*${tempo}`));
+  if (faixaCrono) {
+    const a = segundosCrono(faixaCrono[1]);
+    const b = segundosCrono(faixaCrono[2]);
+    if (a && b) return dentroDoLimite(Math.round((a + b) / 2));
+  }
   const minSeg = trecho[1].match(/(\d+)\s*['′’]\s*(\d{1,2})\s*(?:''|"|″|”)/);
   if (minSeg) return dentroDoLimite(Number(minSeg[1]) * 60 + Number(minSeg[2]));
   const soSeg = trecho[1].match(/(\d+)\s*(?:''|"|″|”)/);
@@ -182,6 +237,8 @@ export function normalizarRotulo(texto: string): string {
 }
 
 // Tempo de tiro em segundos, com centésimos: 28.4 -> "28,40"; 75.3 -> "1:15,30".
+// @deprecated Use formatarTempo de "@/lib/tempo" (3'28'', 52,3''), o formato
+// único do site. Fica só pra não quebrar quem ainda importa.
 export function segundosTexto(seg: number): string {
   const v = Math.round(seg * 100) / 100;
   if (v < 60) return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

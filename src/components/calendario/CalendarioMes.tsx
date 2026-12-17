@@ -49,12 +49,12 @@ export function CabecalhoMes({
   voltar?: { href: string; rotulo: string };
 }) {
   return (
-    <header className="raias bg-ink px-5 pt-6 pb-6 text-white sm:px-8 sm:pt-10">
+    <header className="raias bg-pista px-5 pt-6 pb-6 text-white sm:px-8 sm:pt-10">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
         {voltar && (
           <Link
             href={voltar.href}
-            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/60 transition-colors hover:text-white"
+            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/80 transition-colors hover:text-white"
           >
             <Chevron lado="esq" />
             {voltar.rotulo}
@@ -66,7 +66,7 @@ export function CabecalhoMes({
             <h1 className="font-display mt-1 text-5xl leading-none font-black uppercase sm:text-6xl">
               {mesLongo(`${mes}-01`)} <span className="text-white/35">{mes.slice(0, 4)}</span>
             </h1>
-            <p className="tabular-data mt-2 text-xs text-white/55">{nota}</p>
+            <p className="tabular-data mt-2 text-xs text-white/80">{nota}</p>
           </div>
           <nav className="flex items-center gap-2" aria-label="Trocar de mês">
             <Link

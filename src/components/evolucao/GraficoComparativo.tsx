@@ -89,7 +89,7 @@ export function GraficoComparativo({ atletas }: { atletas: AtletaComDados[] }) {
             <label
               key={a.id}
               className={`flex items-center gap-1.5 rounded-[var(--radius-badge)] border px-2.5 py-1 text-xs ${
-                marcado ? "border-white/40 bg-white/10 text-white" : "border-white/15 text-white/50"
+                marcado ? "border-white/40 bg-white/10 text-white" : "border-white/15 text-white/75"
               } ${desabilitado ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
             >
               <input
@@ -104,7 +104,7 @@ export function GraficoComparativo({ atletas }: { atletas: AtletaComDados[] }) {
           );
         })}
       </div>
-      <p className="text-xs text-white/40">Até {MAX_SELECIONADOS} atletas por vez, para manter o gráfico legível.</p>
+      <p className="text-xs text-white/70">Até {MAX_SELECIONADOS} atletas por vez, para manter o gráfico legível.</p>
 
       <div className="h-72">
         <ResponsiveContainer width="100%" height="100%">

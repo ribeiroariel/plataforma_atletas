@@ -64,7 +64,7 @@ const GALERIA = [
 
 export default function Home() {
   return (
-    <div className="flex flex-col bg-ink text-white">
+    <div className="flex flex-col bg-pista text-white">
       {/* Abertura */}
       <section className="relative isolate flex min-h-[100svh] flex-col overflow-hidden">
         <FotoRotativa />
@@ -120,7 +120,7 @@ export default function Home() {
       </section>
 
       {/* O que tem no site: linha fixa, sem movimento */}
-      <div className="border-y border-white/10 bg-ink-2 px-5 sm:px-10">
+      <div className="border-y border-white/10 bg-pista-2 px-5 sm:px-10">
         <ul className="mx-auto flex w-full max-w-6xl flex-col divide-y divide-white/10 sm:flex-row sm:divide-x sm:divide-y-0">
           {RECURSOS.map((r, i) => (
             <li key={r} className="flex flex-1 items-center gap-3 py-4 sm:justify-center sm:px-6">
@@ -190,7 +190,7 @@ export default function Home() {
               />
             </Revelar>
           ))}
-          <Revelar className="col-span-2 flex flex-col justify-between gap-8 rounded-2xl bg-ink-2 p-7 sm:p-10 md:col-span-7">
+          <Revelar className="col-span-2 flex flex-col justify-between gap-8 rounded-2xl bg-pista-2 p-7 sm:p-10 md:col-span-7">
             <div>
               <p className="font-display text-3xl leading-tight font-black uppercase sm:text-4xl">Recebeu uma planilha?</p>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-white/65">
@@ -204,7 +204,7 @@ export default function Home() {
               >
                 Criar minha conta
               </Link>
-              <Link href="/login" className="rotulo text-white/60 underline-offset-4 hover:text-white hover:underline">
+              <Link href="/login" className="rotulo text-white/80 underline-offset-4 hover:text-white hover:underline">
                 Já tenho conta
               </Link>
             </div>

@@ -4,6 +4,7 @@ import { buscarHistorico } from "@/lib/treino/historico";
 import { formatarNumero, normalizarRotulo } from "@/lib/treino/registros";
 import { estimar1RM } from "@/lib/treino/rm";
 import { dataCurta } from "@/lib/datas";
+import { formatarTempo } from "@/lib/tempo";
 import { GraficoExercicio, type PontoExercicio } from "@/components/evolucao/GraficoExercicio";
 
 // Histórico de um exercício: todas as cargas que o atleta já lançou nele,
@@ -38,11 +39,11 @@ export default async function ExercicioPage({
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-ink px-5 pt-6 pb-7 text-white sm:px-8 sm:pt-10">
+      <header className="raias bg-pista px-5 pt-6 pb-7 text-white sm:px-8 sm:pt-10">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
           <Link
             href="/atleta/evolucao"
-            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/60 transition-colors hover:text-white"
+            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/80 transition-colors hover:text-white"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
               <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
@@ -72,7 +73,7 @@ export default async function ExercicioPage({
               ].map((n) => (
                 <div key={n.r} className="flex min-w-0 flex-col">
                   <dd className="font-display truncate text-3xl leading-none font-black tabular-nums sm:text-5xl">{n.v}</dd>
-                  <dt className="rotulo mt-1 text-white/45">{n.r}</dt>
+                  <dt className="rotulo mt-1 text-white/75">{n.r}</dt>
                   {n.d && <span className="tabular-data mt-0.5 text-[11px] text-sinal">{n.d}</span>}
                 </div>
               ))}
@@ -132,6 +133,11 @@ export default async function ExercicioPage({
                                 {formatarNumero(s.kg)}
                               </span>
                               {s.reps ? <span className="text-xs text-cinza">×{s.reps}</span> : null}
+                              {s.descanso ? (
+                                <span className="ml-1.5 text-[11px] text-cinza tabular-nums" title="Intervalo antes desta série">
+                                  · int. {formatarTempo(s.descanso)}
+                                </span>
+                              ) : null}
                             </span>
                           ))}
                           <span className="rotulo self-center text-[10px] text-cinza">kg</span>

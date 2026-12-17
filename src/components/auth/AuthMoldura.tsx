@@ -8,7 +8,7 @@ import { Marca } from "@/components/layout/Sidebar";
 export function AuthMoldura({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-col bg-bone lg:flex-row">
-      <div className="relative isolate flex h-44 shrink-0 flex-col justify-between overflow-hidden bg-ink p-5 text-white sm:h-56 lg:h-auto lg:min-h-screen lg:w-[46%] lg:p-10">
+      <div className="relative isolate flex h-44 shrink-0 flex-col justify-between overflow-hidden bg-pista p-5 text-white sm:h-56 lg:h-auto lg:min-h-screen lg:w-[46%] lg:p-10">
         <FotoFoco
           foto={FOTOS.revezamento}
           alt=""
