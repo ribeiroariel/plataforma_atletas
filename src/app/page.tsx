@@ -132,7 +132,7 @@ export default function Home() {
       </div>
 
       {/* Registro — amostra interativa */}
-      <section className="raias px-5 py-20 sm:px-10 sm:py-28">
+      <section className="px-5 py-20 sm:px-10 sm:py-28">
         <div className="mx-auto grid w-full max-w-6xl items-center gap-12 lg:grid-cols-2">
           <Revelar>
             <p className="rotulo text-tartan">Registro de cargas</p>

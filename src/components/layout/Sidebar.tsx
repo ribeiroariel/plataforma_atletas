@@ -126,7 +126,7 @@ export function Sidebar({
       </nav>
 
       {/* Lateral — computador */}
-      <aside className="raias sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-pista p-5 text-white md:flex">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-pista p-5 text-white md:flex">
         <div className="pt-1 pb-8">
           <Marca />
         </div>

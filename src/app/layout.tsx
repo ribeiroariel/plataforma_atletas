@@ -25,9 +25,9 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Treinos", statusBarStyle: "black-translucent" },
 };
 
-// Cor da barra do sistema no celular, igual ao grafite do topo.
+// Cor da barra do sistema no celular, igual ao topo escuro do site.
 export const viewport: Viewport = {
-  themeColor: "#2f343c",
+  themeColor: "#0d0f12",
   viewportFit: "cover",
 };
 

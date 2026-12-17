@@ -31,7 +31,7 @@ export default async function CompararAtletasPage() {
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
+      <header className="bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
         <div className="mx-auto w-full max-w-6xl">
           <p className="rotulo text-tartan">Comparar</p>
           <h1 className="font-display mt-1 text-5xl leading-[0.92] font-black uppercase sm:text-6xl">

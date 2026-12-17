@@ -20,7 +20,7 @@ export function ProgressoExercicios({ dados }: { dados: ProgressoExercicio[] }) 
   const exibidos = dados.slice(0, MAX_EXERCICIOS);
 
   return (
-    <div className="raias rounded-2xl bg-deep-lane p-4 sm:p-5">
+    <div className="rounded-2xl bg-deep-lane p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-display text-2xl font-extrabold text-white uppercase">Progresso por exercício</h2>
         <span className="text-xs text-track-fog">Carga (kg) registrada, soma do dia</span>

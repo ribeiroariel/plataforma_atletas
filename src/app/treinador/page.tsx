@@ -61,7 +61,7 @@ export default async function TreinadorPage() {
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
+      <header className="bg-pista px-5 pt-8 pb-7 text-white sm:px-8 sm:pt-12">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-7">
           <div className="animate-subir">
             <p className="rotulo text-white/80">

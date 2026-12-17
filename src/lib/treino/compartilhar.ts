@@ -39,17 +39,9 @@ export async function compartilharResumo(resumo: ResumoTreino): Promise<"compart
   const ctx = canvas.getContext("2d");
   if (!ctx) return "cancelado";
 
-  // Fundo com as "raias" diagonais do site.
+  // Fundo liso, no mesmo quase preto do site (sem listras).
   ctx.fillStyle = "#0d0f12";
   ctx.fillRect(0, 0, L, A);
-  ctx.strokeStyle = "rgba(255,255,255,0.05)";
-  ctx.lineWidth = 3;
-  for (let x = -A; x < L + A; x += 90) {
-    ctx.beginPath();
-    ctx.moveTo(x, A);
-    ctx.lineTo(x + A * 0.47, 0);
-    ctx.stroke();
-  }
   ctx.fillStyle = "#e6411a";
   ctx.fillRect(0, 0, L, 18);
 
