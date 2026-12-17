@@ -214,7 +214,7 @@ export function SessaoPainel({
   return (
     <section className="animate-subir flex flex-col gap-4">
       {/* Cabeçalho da sessão com o placar ao vivo */}
-      <div className="raias overflow-hidden rounded-2xl bg-pista text-white">
+      <div className="overflow-hidden rounded-2xl bg-pista text-white">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <p className="rotulo text-tartan">
@@ -367,7 +367,7 @@ export function SessaoPainel({
 
       {/* Fechamento */}
       {concluida ? (
-        <div className="raias animate-subir flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white sm:p-6">
+        <div className="animate-subir flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white sm:p-6">
           <div>
             <p className="rotulo text-ok">Treino concluído · {dataCurta(data)}</p>
             <p className="font-display mt-1 text-4xl leading-none font-black uppercase">Treino no bolso.</p>

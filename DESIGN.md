@@ -24,22 +24,24 @@ só a parte visual do briefing foi aproveitada.
 
 ### Cores (tokens em `src/app/globals.css`)
 
-Paleta revista em 16/12/2026: o Ariel achou o preto dos blocos escuros
-difícil de ler. Os blocos escuros passaram a ser **grafite** (o azul também
-foi testado e recusado), o texto secundário ficou mais escuro e os textos
-claros sobre o grafite ficaram mais fortes.
+Paleta revista em 16–17/12/2026: o Ariel achou o preto dos blocos escuros
+difícil de ler. Azul e grafite foram testados e recusados ("estranho"), e os
+blocos escuros **voltaram para o preto**. O que mudou de vez: o texto
+secundário ficou mais escuro, os textos claros sobre o preto ficaram mais
+fortes e **saíram as listras diagonais** (`.raias`). Fundo escuro é liso:
+nada de textura nem traços decorativos atravessando o conteúdo.
 
 | Token | Hex | Uso |
 |---|---|---|
-| `pista` | `#2f343c` | Fundo escuro (grafite): cabeçalhos, menu, placar, cartões de destaque (`bg-pista`) |
-| `pista-2` / `pista-3` | `#3a4049` / `#464d57` | Camadas e hover sobre o grafite |
+| `pista` | `#0d0f12` | Fundo escuro (preto, liso): cabeçalhos, menu, placar, cartões de destaque (`bg-pista`) |
+| `pista-2` / `pista-3` | `#1a1d23` / `#2a2e36` | Camadas e hover sobre o preto |
 | `ink` | `#10151c` | **Só texto** (títulos e texto principal sobre fundo claro) |
 | `bone` | `#f7f5f0` | Fundo das páginas (papel cru, nunca branco puro) |
 | `ash` | `#dcd8cd` | Bordas, divisórias, trilhos de progresso |
 | `tartan` | `#e6411a` | **Único acento**: ação principal, item ativo, destaque |
-| `tartan-claro` | `#ff7a50` | O laranja como **texto** sobre o grafite (aplicado sozinho em `.bg-pista .text-tartan`) |
+| `tartan-claro` | `#ff7a50` | O laranja como **texto** sobre o preto (aplicado sozinho em `.bg-pista .text-tartan`) |
 | `sinal` | `#ffc83d` | Avisos, recordes, semana leve — pontual, nunca decorativo |
-| `ok` / `ok-claro` | `#17804f` / `#6ad7a2` | Concluído / registrado (o claro é o texto verde sobre o grafite) |
+| `ok` / `ok-claro` | `#17804f` / `#6ad7a2` | Concluído / registrado (o claro é o texto verde sobre o preto) |
 | `erro` | `#c2182b` | Erro, treino perdido, dor alta |
 | `cinza` | `#535a65` | Texto secundário (≈ 6,5:1 sobre `bone`) |
 
@@ -48,7 +50,7 @@ Regras:
   for laranja, nada é.
 - Verde só significa "feito". Amarelo só significa "atenção". Não usar essas
   cores como enfeite.
-- Fundo grafite com raias (`.raias`) nos cabeçalhos; conteúdo sobre `bone`.
+- Fundo preto liso nos cabeçalhos (sem listras, sem textura); conteúdo sobre `bone`.
   Não voltar a usar preto puro em área grande.
 
 ### Tipografia
@@ -128,7 +130,7 @@ Revista em 16/12/2026: a Big Shoulders (títulos) e a IBM Plex Mono
 
 | Componente | Onde | Uso |
 |---|---|---|
-| Cabeçalho escuro com raias | todas as páginas internas | sobretítulo `.rotulo` laranja + título display |
+| Cabeçalho escuro (liso) | todas as páginas internas | sobretítulo `.rotulo` laranja + título display |
 | `ExercicioCard` | `components/treino/` | padrão de registro: chips da prescrição, séries com +/−, ✓ grande |
 | `SessaoPainel` | `components/treino/` | placar ao vivo (exercícios, registros, kg somados) |
 | `TimerDescanso` | `components/treino/` | cronômetro de intervalo flutuante sobre a barra de abas: abre ao gravar uma série, conta o tempo desde ela e usa o descanso da planilha como meta. Renderizado no `<body>` (portal): um `fixed` dentro de um contêiner animado com `transform` não fica preso à tela |

@@ -48,7 +48,7 @@ export default async function TreinoExecutadoPage({
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-pista px-4 pt-5 pb-6 text-white sm:px-8 sm:pt-8">
+      <header className="bg-pista px-4 pt-5 pb-6 text-white sm:px-8 sm:pt-8">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <Link

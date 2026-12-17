@@ -39,7 +39,7 @@ export default async function ExercicioPage({
 
   return (
     <div className="flex flex-1 flex-col bg-bone">
-      <header className="raias bg-pista px-5 pt-6 pb-7 text-white sm:px-8 sm:pt-10">
+      <header className="bg-pista px-5 pt-6 pb-7 text-white sm:px-8 sm:pt-10">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
           <Link
             href="/atleta/evolucao"

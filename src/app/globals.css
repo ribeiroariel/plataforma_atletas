@@ -1,19 +1,18 @@
 @import "tailwindcss";
 
 /*
-  Identidade visual: grafite + papel cru + laranja de tartan, com o
-  amarelo da regata como destaque. Até 12/2026 os fundos escuros eram quase
-  pretos (#0d0f12); o Ariel achou difícil de ler, então os blocos escuros
-  passaram a ser grafite (`pista`, um cinza-chumbo mais suave; o azul foi
-  testado e recusado) e o texto secundário ficou mais escuro. `ink` agora é só a cor do texto. Os nomes antigos dos tokens
-  (track-night, stadium-blue...) continuam existindo e apontam para a paleta
-  nova, pra que telas ainda não reescritas mudem junto.
+  Identidade visual: quase preto + papel cru + laranja de tartan, com o
+  amarelo da regata como destaque. Em 12/2026 o Ariel achou o preto antigo
+  (#0d0f12) difícil de ler; azul e grafite foram testados e recusados, e
+  o preto voltou (`pista`), sem as listras diagonais, com
+  os textos claros sobre ele mais fortes e o texto secundário mais escuro.
+  `ink` é só a cor do texto.
 */
 :root {
   --ink: #10151c;
-  --pista: #2f343c;
-  --pista-2: #3a4049;
-  --pista-3: #464d57;
+  --pista: #0d0f12;
+  --pista-2: #1a1d23;
+  --pista-3: #2a2e36;
   --bone: #f7f5f0;
   --ash: #dcd8cd;
   --tartan: #e6411a;
@@ -118,7 +117,7 @@ h1, h2, h3, .font-display {
   font-variant-numeric: tabular-nums;
 }
 
-/* Sobre o grafite, o laranja e o verde de texto vão na versão clara
+/* Sobre o fundo escuro, o laranja e o verde de texto vão na versão clara
    pra manter contraste (os fundos laranja/verde não mudam). */
 .bg-pista .text-tartan,
 .bg-pista-2 .text-tartan {
@@ -127,15 +126,6 @@ h1, h2, h3, .font-display {
 .bg-pista .text-ok,
 .bg-pista-2 .text-ok {
   color: var(--ok-claro);
-}
-
-/* Raias de pista: listras finas diagonais para fundos escuros. */
-.raias {
-  background-image: repeating-linear-gradient(
-    115deg,
-    transparent 0 46px,
-    rgba(255, 255, 255, 0.06) 46px 48px
-  );
 }
 
 .sem-barra {

@@ -80,7 +80,7 @@ function CalculadoraRM() {
         <Campo rotulo="Repetições" valor={reps} onChange={setReps} sufixo="reps" inteiro />
       </div>
 
-      <div className="raias flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-pista p-5 text-white">
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-pista p-5 text-white">
         <div>
           <p className="rotulo text-tartan">1RM estimado</p>
           <p className="font-display text-7xl leading-none font-black tabular-nums">
@@ -215,7 +215,7 @@ function Anilhas() {
         </div>
       </div>
 
-      <div className="raias flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white">
+      <div className="flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="rotulo text-tartan">De cada lado</p>
@@ -311,7 +311,7 @@ function Cronometro() {
       <p className="max-w-xl text-sm text-cinza">
         Para tiros e intervalos na pista. “Volta” guarda o tempo de cada repetição sem parar o relógio.
       </p>
-      <div className="raias flex flex-col items-center gap-6 rounded-2xl bg-pista px-5 py-10 text-white">
+      <div className="flex flex-col items-center gap-6 rounded-2xl bg-pista px-5 py-10 text-white">
         <p
           role="timer"
           aria-live="off"

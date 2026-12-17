@@ -49,7 +49,7 @@ export function CabecalhoMes({
   voltar?: { href: string; rotulo: string };
 }) {
   return (
-    <header className="raias bg-pista px-5 pt-6 pb-6 text-white sm:px-8 sm:pt-10">
+    <header className="bg-pista px-5 pt-6 pb-6 text-white sm:px-8 sm:pt-10">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
         {voltar && (
           <Link
