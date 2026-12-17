@@ -12,6 +12,7 @@ import { Anel, Avatar, LegendaEstados } from "@/components/treinador/pecas";
 import { buscarRespostas } from "@/lib/treino/logs";
 import { agruparMarcas, buscarMarcas, buscarProvas, diasAte, formatarMarca, textoContagem } from "@/lib/treino/provas";
 import { Recado } from "@/components/treino/Recado";
+import { BotaoExportarPdf } from "@/components/relatorio/BotaoExportarPdf";
 import { BotaoDataInicio } from "@/components/treino/BotaoDataInicio";
 
 const ROTULO_MODO: Record<string, string> = {
@@ -122,6 +123,7 @@ export default async function AtletaDoTreinadorPage({
                   Ver execução <Seta />
                 </Link>
               )}
+              {atleta.ativo && <BotaoExportarPdf planoId={atleta.ativo.id} estilo="pilula" />}
               <Link
                 href={`${base}/calendario`}
                 className="flex min-h-[48px] items-center rounded-full border border-white/25 px-5 text-sm font-bold tracking-wide uppercase transition-colors hover:bg-white hover:text-ink"

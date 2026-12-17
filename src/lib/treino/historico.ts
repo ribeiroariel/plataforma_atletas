@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseTreino, unidadesRegistraveis } from "@/lib/planilha/parseTreino";
 import { estimar1RM } from "./rm";
-import { idSessao, normalizarRotulo, type RecordeExercicio } from "./registros";
+import { distanciaDoTiro, idSessao, normalizarRotulo, type RecordeExercicio } from "./registros";
 
 // descanso: intervalo real antes da série, em segundos (quando foi gravado).
 export type SerieHistorico = { serie: number; kg: number; reps?: number; descanso?: number };
@@ -33,6 +33,45 @@ type LinhaLog = {
   descanso_seg?: number | null;
 };
 
+// plano -> sessão -> posição -> nome do exercício (e a prescrição, ex.:
+// "6x800m"). exercise_logs só guarda a posição; o nome está na planilha,
+// então abre cada planilha envolvida.
+export type NomeExercicio = { rotulo: string; detalhe?: string };
+export type NomesPorPlano = Map<string, Map<string, Map<number, NomeExercicio>>>;
+
+export async function nomesDosExercicios(supabase: SupabaseClient, planoIds: string[]): Promise<NomesPorPlano> {
+  const ids = [...new Set(planoIds)];
+  const nomes: NomesPorPlano = new Map();
+  if (ids.length === 0) return nomes;
+  const { data: planos } = await supabase.from("training_plans").select("id, arquivo_url").in("id", ids);
+  await Promise.all(
+    (planos ?? []).map(async (plano) => {
+      const { data: arquivo } = await supabase.storage.from("training-plans").download(plano.arquivo_url);
+      if (!arquivo) return;
+      try {
+        const treino = parseTreino(Buffer.from(await arquivo.arrayBuffer()));
+        const sessoes =
+          treino.tipo === "semana"
+            ? treino.semanas.flatMap((s) => s.dias).filter((d) => !d.descanso)
+            : treino.tipo === "blocos"
+              ? treino.sessao
+              : [];
+        const porSessao = new Map<string, Map<number, NomeExercicio>>();
+        for (const sessao of sessoes) {
+          porSessao.set(
+            sessao.chave,
+            new Map(unidadesRegistraveis(sessao).map((u) => [u.itemIndex, { rotulo: u.rotulo, detalhe: u.detalhe }])),
+          );
+        }
+        nomes.set(plano.id, porSessao);
+      } catch {
+        // planilha ilegível: os registros dela ficam de fora do histórico
+      }
+    }),
+  );
+  return nomes;
+}
+
 // Tudo que o atleta já registrou de carga, organizado por exercício.
 //
 // exercise_logs só guarda "plano, sessão, posição" — o nome do exercício está
@@ -54,37 +93,11 @@ export async function buscarHistorico(supabase: SupabaseClient, athleteId: strin
   }
   if (!logs || logs.length === 0) return [];
 
-  const idsPlanos = [...new Set(logs.map((l) => l.training_plan_id))];
-  const { data: planos } = await supabase.from("training_plans").select("id, arquivo_url").in("id", idsPlanos);
-
-  // plano -> sessão -> posição -> nome do exercício
-  const nomes = new Map<string, Map<string, Map<number, string>>>();
-  await Promise.all(
-    (planos ?? []).map(async (plano) => {
-      const { data: arquivo } = await supabase.storage.from("training-plans").download(plano.arquivo_url);
-      if (!arquivo) return;
-      try {
-        const treino = parseTreino(Buffer.from(await arquivo.arrayBuffer()));
-        const sessoes =
-          treino.tipo === "semana"
-            ? treino.semanas.flatMap((s) => s.dias).filter((d) => !d.descanso)
-            : treino.tipo === "blocos"
-              ? treino.sessao
-              : [];
-        const porSessao = new Map<string, Map<number, string>>();
-        for (const sessao of sessoes) {
-          porSessao.set(sessao.chave, new Map(unidadesRegistraveis(sessao).map((u) => [u.itemIndex, u.rotulo])));
-        }
-        nomes.set(plano.id, porSessao);
-      } catch {
-        // planilha ilegível: os registros dela ficam de fora do histórico
-      }
-    }),
-  );
+  const nomes = await nomesDosExercicios(supabase, logs.map((l) => l.training_plan_id));
 
   const grupos = new Map<string, { nome: string; entradas: Map<string, EntradaHistorico> }>();
   for (const log of logs) {
-    const nome = nomes.get(log.training_plan_id)?.get(log.session_key)?.get(log.item_index);
+    const nome = nomes.get(log.training_plan_id)?.get(log.session_key)?.get(log.item_index)?.rotulo;
     if (!nome) continue;
     const chave = normalizarRotulo(nome);
     const grupo = grupos.get(chave) ?? { nome, entradas: new Map<string, EntradaHistorico>() };
@@ -174,4 +187,59 @@ export function recentesPorExercicio(historico: HistoricoExercicio[], quantos = 
       })),
     ]),
   );
+}
+
+export type EntradaTiro = {
+  data: string;
+  planoId: string;
+  sessionKey: string;
+  tempos: number[]; // segundos, na ordem das séries (T1, T2...)
+};
+
+export type HistoricoTiro = {
+  distancia: number; // metros
+  entradas: EntradaTiro[]; // da mais antiga pra mais recente
+};
+
+// Tempos de tiro já registrados, agrupados pela distância do tiro (lida do
+// texto da planilha: "6x200m" -> 200). Tiros da mesma distância de exercícios
+// diferentes ("4x200m" e "6x200m") entram na mesma série, pra ver a evolução.
+export async function buscarHistoricoTiros(supabase: SupabaseClient, athleteId: string): Promise<HistoricoTiro[]> {
+  const { data } = await supabase
+    .from("exercise_logs")
+    .select("training_plan_id, session_key, item_index, serie, valor, data")
+    .eq("athlete_id", athleteId)
+    .eq("metrica", "tempo");
+  const logs = (data ?? []) as LinhaLog[];
+  if (logs.length === 0) return [];
+
+  const nomes = await nomesDosExercicios(supabase, logs.map((l) => l.training_plan_id));
+  const porDistancia = new Map<number, Map<string, EntradaTiro & { series: { serie: number; seg: number }[] }>>();
+  for (const log of logs) {
+    const nome = nomes.get(log.training_plan_id)?.get(log.session_key)?.get(log.item_index);
+    // "Tiros de 800m" + "6x800m": a distância pode estar no nome ou na prescrição.
+    const distancia = nome ? distanciaDoTiro(`${nome.rotulo} ${nome.detalhe ?? ""}`) : null;
+    if (!distancia) continue;
+    const entradas = porDistancia.get(distancia) ?? new Map();
+    const id = `${log.data}|${log.training_plan_id}|${log.session_key}|${log.item_index}`;
+    const entrada = entradas.get(id) ?? {
+      data: log.data,
+      planoId: log.training_plan_id,
+      sessionKey: log.session_key,
+      tempos: [],
+      series: [],
+    };
+    entrada.series.push({ serie: log.serie, seg: Number(log.valor) * 60 });
+    entradas.set(id, entrada);
+    porDistancia.set(distancia, entradas);
+  }
+
+  return [...porDistancia.entries()]
+    .map(([distancia, entradas]) => ({
+      distancia,
+      entradas: [...entradas.values()]
+        .map(({ series, ...e }) => ({ ...e, tempos: series.sort((a, b) => a.serie - b.serie).map((s) => s.seg) }))
+        .sort((a, b) => a.data.localeCompare(b.data)),
+    }))
+    .sort((a, b) => a.distancia - b.distancia);
 }

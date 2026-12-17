@@ -6,6 +6,7 @@ import { buscarFeedbackDoPlano, buscarRegistrosDoPlano, buscarRespostas } from "
 import { Recado } from "@/components/treino/Recado";
 import { dataCurta, hojeBrasilIso, tituloDoPlano } from "@/lib/datas";
 import { TreinoInterativo } from "@/components/treino/TreinoInterativo";
+import { BotaoExportarPdf } from "@/components/relatorio/BotaoExportarPdf";
 
 // Visão do treinador sobre o que um atleta vinculado executou num plano —
 // somente leitura, com a mesma navegação por semana e dia que o atleta usa.
@@ -49,15 +50,18 @@ export default async function TreinoExecutadoPage({
     <div className="flex flex-1 flex-col bg-bone">
       <header className="raias bg-pista px-4 pt-5 pb-6 text-white sm:px-8 sm:pt-8">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-          <Link
-            href={`/treinador/atletas/${id}`}
-            className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/80 transition-colors hover:text-white"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
-              <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {atleta.nome}
-          </Link>
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              href={`/treinador/atletas/${id}`}
+              className="rotulo -ml-2 flex min-h-[40px] w-fit items-center gap-1.5 rounded-full px-2 text-white/80 transition-colors hover:text-white"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+                <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {atleta.nome}
+            </Link>
+            <BotaoExportarPdf planoId={plano.id} />
+          </div>
           <div>
             <p className="rotulo text-tartan">Execução · desde {dataCurta(plano.data_inicio ?? plano.data_criacao)}</p>
             <h1 className="font-display mt-1 text-4xl leading-[0.98] font-black break-words uppercase sm:text-5xl">

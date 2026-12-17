@@ -9,6 +9,7 @@ import { Recado } from "@/components/treino/Recado";
 import { dataCurta, hojeBrasilIso, tituloDoPlano } from "@/lib/datas";
 import { TreinoInterativo } from "@/components/treino/TreinoInterativo";
 import { ObservacaoForm } from "@/components/treino/ObservacaoForm";
+import { BotaoExportarPdf } from "@/components/relatorio/BotaoExportarPdf";
 
 const ROTULO_MODO: Record<string, string> = {
   semana: "Mesociclo",
@@ -81,17 +82,20 @@ export default async function TreinoPage({
               </svg>
               Hoje
             </Link>
-            {downloadUrl?.signedUrl && (
-              <a
-                href={downloadUrl.signedUrl}
-                className="rotulo flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/20 px-3 text-white/70 transition-colors hover:border-white/50 hover:text-white"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
-                  <path d="M12 4v11M7 11l5 5 5-5M5 20h14" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Planilha
-              </a>
-            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <BotaoExportarPdf planoId={plano.id} />
+              {downloadUrl?.signedUrl && (
+                <a
+                  href={downloadUrl.signedUrl}
+                  className="rotulo flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/20 px-3 text-white/70 transition-colors hover:border-white/50 hover:text-white"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+                    <path d="M12 4v11M7 11l5 5 5-5M5 20h14" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  Planilha
+                </a>
+              )}
+            </div>
           </div>
           <div>
             <p className="rotulo text-tartan">

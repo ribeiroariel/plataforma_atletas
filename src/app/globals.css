@@ -271,3 +271,32 @@ a:hover > span > .icone,
 [aria-current="page"] .icone {
   transform: scale(1.06);
 }
+
+/*
+  Relatório em PDF (/relatorio): folha A4. Na tela, 210 mm com as margens
+  dentro da folha; na impressão, as margens vão para o @page e sobram os
+  mesmos 180 mm de conteúdo — por isso os gráficos têm medida fixa.
+*/
+.folha-a4 {
+  width: 210mm;
+  padding: 14mm 15mm;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 15mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .folha-a4 {
+    width: auto;
+    padding: 0;
+  }
+}
