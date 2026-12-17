@@ -6,325 +6,388 @@ import {
   registrosDoExercicio,
   textoValorRegistro,
   type RegistroMapa,
+  type RegistroExercicio,
 } from "@/lib/treino/registros";
 import type { Relatorio, SessaoRelatorio } from "@/lib/treino/relatorio";
 import { formatarTempo } from "@/lib/tempo";
 import { GraficosCarga, GraficosTiros } from "./GraficosRelatorio";
 
-// A folha do relatório: pensada para A4 (180 mm úteis com as margens de
-// @page). Na tela aparece como uma folha sobre fundo cinza; na impressão,
-// só o conteúdo.
+// A folha do relatório, em formato de planilha: uma fonte só, preto e cinza,
+// tabelas com filete fino. Pensada para A4 (180 mm úteis com as margens de
+// @page); na tela aparece como uma folha sobre fundo cinza.
 
-function Numero({ valor, rotulo, nota }: { valor: string; rotulo: string; nota?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col rounded-xl bg-bone px-3 py-2.5">
-      <dd className="font-display text-[26px] leading-none font-black tabular-nums">{valor}</dd>
-      <dt className="rotulo mt-1 text-[8.5px] text-cinza">{rotulo}</dt>
-      {nota && <span className="tabular-data mt-0.5 text-[9px] text-cinza">{nota}</span>}
-    </div>
+// Inline porque o globals.css dá a fonte de destaque do site a h1/h2/h3 fora
+// de camada, e nenhuma classe utilitária vence essa regra.
+const FONTE = { fontFamily: "Arial, Helvetica, sans-serif" };
+
+const th = "border-b border-black px-1.5 py-1 text-left font-semibold";
+const td = "border-b border-neutral-300 px-1.5 py-1 align-top";
+
+function situacao(s: SessaoRelatorio, registros: RegistroMapa): string {
+  if (s.concluida) return "Concluída";
+  return registrosDaSessao(registros, s.sessao.chave).length > 0
+    ? "Parcial"
+    : "Não registrada";
+}
+
+function quando(s: SessaoRelatorio): string {
+  return s.data
+    ? `${diaDaSemanaLongo(s.data)}, ${dataCurta(s.data)}`
+    : s.sessao.rotulo;
+}
+
+// Séries em texto corrido: "4 × 10 com 40 kg" quando todas são iguais;
+// senão uma lista "40×10, 45×8, 50×6 kg".
+function textoSeries(feitos: Record<number, RegistroExercicio>): string {
+  const lista = Object.keys(feitos)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((n) => feitos[n]);
+  if (lista.length === 0) return "—";
+  const kg = lista.every((r) => r.metrica === "kg");
+  const iguais = lista.every(
+    (r) =>
+      r.valor === lista[0].valor &&
+      r.reps === lista[0].reps &&
+      r.metrica === lista[0].metrica,
   );
+  if (kg) {
+    if (iguais && lista.length > 1)
+      return lista[0].reps
+        ? `${lista.length} × ${lista[0].reps} com ${formatarNumero(lista[0].valor)} kg`
+        : `${lista.length} séries com ${formatarNumero(lista[0].valor)} kg`;
+    return `${lista.map((r) => `${formatarNumero(r.valor)}${r.reps ? `×${r.reps}` : ""}`).join(", ")} kg`;
+  }
+  if (iguais && lista.length > 1 && lista[0].metrica === "corporal")
+    return `${lista.length} × ${formatarNumero(lista[0].valor)}`;
+  return lista.map((r) => textoValorRegistro(r)).join(", ");
 }
 
-function Selo({ sessao, registros }: { sessao: SessaoRelatorio; registros: RegistroMapa }) {
-  const temRegistro = registrosDaSessao(registros, sessao.sessao.chave).length > 0;
-  const [texto, classe] = sessao.concluida
-    ? ["Concluído", "bg-ok text-white"]
-    : temRegistro
-      ? ["Parcial", "bg-sinal text-ink"]
-      : ["Sem registro", "bg-bone text-cinza ring-1 ring-ash"];
-  return <span className={`rotulo shrink-0 rounded-full px-2.5 py-1 text-[8.5px] ${classe}`}>{texto}</span>;
-}
-
-function Exercicios({ s, registros }: { s: SessaoRelatorio; registros: RegistroMapa }) {
-  const exercicios = s.sessao.roteiro.filter((i) => i.tipo === "exercicio");
-  const ordem = new Map(exercicios.map((e, i) => [e.unidade.itemIndex, i + 1]));
-
-  return (
-    <ol className="flex flex-col">
-      {s.sessao.roteiro.map((item, i) => {
-        if (item.tipo === "texto") {
-          const b = item.bloco;
-          if (b.tipo === "periodo") {
-            return (
-              <li key={i} className="mt-2 break-after-avoid rounded-md bg-ink px-3 py-1 first:mt-0">
-                <span className="rotulo text-[9px] text-tartan">{b.texto}</span>
-              </li>
-            );
-          }
-          if (b.tipo === "subtitulo") {
-            return (
-              <li key={i} className="mt-2 flex break-after-avoid items-center gap-2 first:mt-0">
-                <span className="rotulo text-[9px] text-ink">{b.texto}</span>
-                <span aria-hidden className="h-px flex-1 bg-ash" />
-              </li>
-            );
-          }
-          return (
-            <li key={i} className="py-0.5 text-[10.5px] leading-snug text-ink/60">
-              {b.texto}
-            </li>
-          );
-        }
-
-        const feitos = registrosDoExercicio(registros, s.sessao.chave, item.unidade.itemIndex);
-        const series = Object.keys(feitos)
-          .map(Number)
-          .sort((a, b) => a - b);
-        const ehCarga = series.some((n) => feitos[n].metrica === "kg");
-        const ehTiro = series.length > 1 && series.every((n) => feitos[n].metrica === "tempo");
-        const porSerie = ehCarga || ehTiro || series.some((n) => feitos[n].metrica === "corporal");
-        const tempos = ehTiro ? series.map((n) => feitos[n].valor * 60) : [];
-        const melhor1RM = series.reduce(
-          (max, n) =>
-            feitos[n].metrica === "kg" && feitos[n].reps ? Math.max(max, estimar1RM(feitos[n].valor, feitos[n].reps ?? 0)) : max,
-          0,
-        );
-        const prescricao = item.detalhe
-          .flatMap((l) => l.split(/\||,\s+/))
-          .map((c) => c.trim())
-          .filter(Boolean)
-          .join(" · ");
-
-        return (
-          <li key={i} className="flex break-inside-avoid gap-2.5 border-b border-ash/70 py-1.5 last:border-0">
-            <span className="font-display w-5 shrink-0 text-lg leading-none font-extrabold text-ink/20 tabular-nums">
-              {String(ordem.get(item.unidade.itemIndex) ?? 1).padStart(2, "0")}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] leading-tight font-semibold break-words">
-                {item.geral ? "Registro geral da sessão" : item.unidade.rotulo}
-              </p>
-              {prescricao && <p className="tabular-data mt-0.5 text-[9.5px] leading-snug text-cinza">{prescricao}</p>}
-              {series.length > 0 ? (
-                <div className="mt-1 flex flex-wrap items-baseline gap-1">
-                  {series.map((n) => (
-                    <span key={n} className="flex items-baseline gap-1 rounded-md bg-ok/10 px-1.5 py-0.5">
-                      {porSerie && (
-                        <span className="rotulo text-[7.5px] text-ok">
-                          {ehTiro ? "T" : "S"}
-                          {n}
-                        </span>
-                      )}
-                      <span className="font-display text-[15px] leading-none font-extrabold tabular-nums">
-                        {textoValorRegistro(feitos[n])}
-                        {feitos[n].reps ? <span className="text-[11px] text-ink/55">×{feitos[n].reps}</span> : null}
-                      </span>
-                    </span>
-                  ))}
-                  {ehCarga && <span className="rotulo ml-0.5 text-[8.5px] text-cinza">kg</span>}
-                  {ehTiro && (
-                    <span className="tabular-data ml-1 text-[9.5px] text-cinza">
-                      melhor {formatarTempo(Math.min(...tempos))} · média {formatarTempo(tempos.reduce((t, v) => t + v, 0) / tempos.length)}
-                    </span>
-                  )}
-                  {melhor1RM > 0 && (
-                    <span className="tabular-data ml-1 text-[9.5px] text-cinza">1RM est. {formatarNumero(melhor1RM)} kg</span>
-                  )}
-                </div>
-              ) : (
-                <p className="mt-0.5 text-[10px] text-cinza/80">Sem registro.</p>
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+function observacao(feitos: Record<number, RegistroExercicio>): string {
+  const lista = Object.values(feitos);
+  if (lista.length > 1 && lista.every((r) => r.metrica === "tempo")) {
+    const t = lista.map((r) => r.valor * 60);
+    return `Melhor ${formatarTempo(Math.min(...t))}; média ${formatarTempo(t.reduce((a, b) => a + b, 0) / t.length)}`;
+  }
+  const rm = lista.reduce(
+    (m, r) =>
+      r.metrica === "kg" && r.reps
+        ? Math.max(m, estimar1RM(r.valor, r.reps))
+        : m,
+    0,
   );
+  return rm > 0 ? `1RM est. ${formatarNumero(rm)} kg` : "";
 }
 
-function Sessao({ s, registros }: { s: SessaoRelatorio; registros: RegistroMapa }) {
+function DetalheSessao({
+  s,
+  registros,
+}: {
+  s: SessaoRelatorio;
+  registros: RegistroMapa;
+}) {
   const { sessao } = s;
-  const quando = s.data ? `${diaDaSemanaLongo(s.data)}, ${dataCurta(s.data)}` : sessao.rotulo;
-
-  if (sessao.descanso || sessao.roteiro.length === 0) {
-    return (
-      <li className="flex break-inside-avoid items-baseline gap-3 rounded-lg px-3 py-1.5 ring-1 ring-ash/70">
-        <span className="rotulo w-40 shrink-0 text-[8.5px] whitespace-nowrap text-cinza">{quando}</span>
-        <span className="text-[11px] text-cinza">Descanso</span>
-      </li>
-    );
-  }
-
-  // Sessão sem nada feito: uma linha só, pra o relatório não encher de
-  // exercícios "sem registro" (o treinador já tem a planilha).
-  if (!s.concluida && !s.feedback && registrosDaSessao(registros, sessao.chave).length === 0) {
-    return (
-      <li className="flex break-inside-avoid items-center gap-3 rounded-lg px-3 py-1.5 ring-1 ring-ash/70">
-        <span className="rotulo w-40 shrink-0 text-[8.5px] whitespace-nowrap text-cinza">{quando}</span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold">{sessao.titulo || sessao.rotulo}</span>
-        <Selo sessao={s} registros={registros} />
-      </li>
-    );
-  }
-
   const f = s.feedback;
-  return (
-    <li className="overflow-hidden rounded-xl ring-1 ring-ash">
-      <div className="flex break-inside-avoid break-after-avoid items-start justify-between gap-3 bg-bone px-3 py-2">
-        <div className="min-w-0">
-          <p className="rotulo text-[8.5px] text-tartan">
-            {quando}
-            {sessao.nota ? <span className="text-cinza"> · {sessao.nota}</span> : null}
-          </p>
-          <h3 className="font-display mt-0.5 text-xl leading-none font-extrabold break-words uppercase">
-            {sessao.titulo || sessao.rotulo}
-          </h3>
-          {(s.horario || f) && (
-            <p className="tabular-data mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-ink/70">
-              {s.horario && (
-                <span>
-                  <span className="text-cinza">Início</span> {s.horario.inicio} <span className="text-cinza">· Término</span>{" "}
-                  {s.horario.fim}
-                </span>
-              )}
-              {f && (
-                <span>
-                  <span className="text-cinza">Esforço</span> <strong className={f.esforco >= 9 ? "text-erro" : ""}>{f.esforco}/10</strong>
-                </span>
-              )}
-              {f && f.sono !== null && (
-                <span>
-                  <span className="text-cinza">Sono</span> <strong>{f.sono}/5</strong>
-                </span>
-              )}
-              {f && f.dor !== null && (
-                <span>
-                  <span className="text-cinza">Dor</span> <strong className={f.dor >= 6 ? "text-erro" : ""}>{f.dor}/10</strong>
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-        <Selo sessao={s} registros={registros} />
-      </div>
-      {sessao.parametros && (
-        <p className="tabular-data border-t border-ash px-3 py-1 text-[9.5px] text-cinza">{sessao.parametros}</p>
-      )}
-      <div className="px-3 py-1.5">
-        <Exercicios s={s} registros={registros} />
-      </div>
-    </li>
+  const linha2 = [
+    situacao(s, registros),
+    s.horario && `${s.horario.inicio}–${s.horario.fim}`,
+    f && `Esforço ${f.esforco}/10`,
+    f && f.sono !== null && `Sono ${f.sono}/5`,
+    f && f.dor !== null && `Dor ${f.dor}/10`,
+  ].filter(Boolean);
+  // O "registro geral" que o site oferece em sessões sem exercício só entra
+  // se tiver algo registrado.
+  const roteiro = sessao.roteiro.filter(
+    (i) =>
+      i.tipo === "texto" ||
+      !i.geral ||
+      Object.keys(registrosDoExercicio(registros, sessao.chave, i.unidade.itemIndex)).length > 0,
   );
-}
+  const temExercicio = roteiro.some((i) => i.tipo === "exercicio");
+  let n = 0;
 
-function Secao({ titulo, children, className = "" }: { titulo: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`flex flex-col gap-2.5 ${className}`}>
-      <div className="flex break-after-avoid items-center gap-3">
-        <h2 className="rotulo text-ink">{titulo}</h2>
-        <span aria-hidden className="h-px flex-1 bg-ash" />
-      </div>
-      {children}
+    <section className="break-inside-avoid-page">
+      <h3 style={FONTE} className="break-after-avoid border-b border-black pb-0.5 text-[11px] font-bold">
+        {quando(s)} — {sessao.titulo || sessao.rotulo}
+      </h3>
+      <p className="mt-0.5 mb-1 text-[9.5px] text-neutral-600">
+        {linha2.join(" · ")}
+      </p>
+      {!temExercicio ? (
+        roteiro.map((item, i) =>
+          item.tipo === "texto" ? (
+            <p key={i} className="text-[9.5px] text-neutral-600">
+              {item.bloco.texto}
+            </p>
+          ) : null,
+        )
+      ) : (
+        <table className="w-full table-fixed border-collapse text-[9.5px]">
+          <colgroup>
+            <col className="w-[5%]" />
+            <col className="w-[31%]" />
+            <col className="w-[22%]" />
+            <col className="w-[25%]" />
+            <col className="w-[17%]" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th className={th}>#</th>
+              <th className={th}>Exercício</th>
+              <th className={th}>Prescrição</th>
+              <th className={th}>Realizado</th>
+              <th className={th}>Obs.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roteiro.map((item, i) => {
+              if (item.tipo === "texto") {
+                const b = item.bloco;
+                const titulo = b.tipo === "periodo" || b.tipo === "subtitulo";
+                return (
+                  <tr key={i} className="break-inside-avoid">
+                    <td
+                      colSpan={5}
+                      className={`${td} ${titulo ? "bg-neutral-100 font-semibold" : "text-neutral-600"}`}
+                    >
+                      {b.texto}
+                    </td>
+                  </tr>
+                );
+              }
+              const feitos = registrosDoExercicio(
+                registros,
+                sessao.chave,
+                item.unidade.itemIndex,
+              );
+              const prescricao = item.detalhe
+                .flatMap((l) => l.split(/\|/))
+                .map((c) => c.trim())
+                .filter(Boolean)
+                .join("; ");
+              return (
+                <tr key={i} className="break-inside-avoid">
+                  <td className={`${td} tabular-nums text-neutral-500`}>
+                    {++n}
+                  </td>
+                  <td className={td}>
+                    {item.geral
+                      ? "Registro geral da sessão"
+                      : item.unidade.rotulo}
+                  </td>
+                  <td className={`${td} text-neutral-600`}>{prescricao}</td>
+                  <td className={`${td} tabular-nums`}>
+                    {textoSeries(feitos)}
+                  </td>
+                  <td className={`${td} text-neutral-600`}>
+                    {observacao(feitos)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }
 
+function Titulo({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 style={FONTE} className="break-after-avoid text-[12px] font-bold tracking-wide uppercase">
+      {children}
+    </h2>
+  );
+}
+
 export function RelatorioTreino({ r }: { r: Relatorio }) {
-  const variosGrupos = new Set(r.sessoes.map((s) => s.grupo)).size > 1 || r.periodo.valor === "datas";
-  const porGrupo = new Map<number, SessaoRelatorio[]>();
-  for (const s of r.sessoes) porGrupo.set(s.grupo, [...(porGrupo.get(s.grupo) ?? []), s]);
+  const treinaveis = r.sessoes.filter(
+    (s) => !s.sessao.descanso && s.sessao.roteiro.length > 0,
+  );
+  const comAtividade = treinaveis.filter(
+    (s) =>
+      s.concluida ||
+      s.feedback ||
+      registrosDaSessao(r.registros, s.sessao.chave).length > 0,
+  );
   const graficos = r.cargas.length > 0 || r.tiros.length > 0;
+  const resumo: [string, string][] = [
+    ["Sessões concluídas", `${r.resumo.concluidas} de ${r.resumo.planejadas}`],
+    ["Séries registradas", String(r.resumo.series)],
+    [
+      "Carga total",
+      r.resumo.kg > 0 ? `${formatarNumero(r.resumo.kg, 0)} kg` : "—",
+    ],
+    [
+      "Esforço médio",
+      r.resumo.esforcoMedio !== null
+        ? `${formatarNumero(r.resumo.esforcoMedio, 1)} / 10`
+        : "—",
+    ],
+  ];
 
   return (
-    <article className="flex flex-col gap-5 font-body text-ink">
-      <header className="raias flex flex-col gap-3 rounded-2xl bg-ink px-5 py-4 text-white">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="rotulo text-[9px] text-tartan">Relatório de treino</p>
-            <h1 className="font-display mt-1 text-[40px] leading-[0.92] font-black break-words uppercase">{r.atleta}</h1>
-          </div>
-          <p className="rotulo shrink-0 text-right text-[8.5px] leading-relaxed text-white/45">
-            Plataforma
-            <br />
-            de treino
-          </p>
+    <article style={FONTE} className="flex flex-col gap-5 text-[10px] leading-snug text-black">
+      <header className="border-b-2 border-black pb-2">
+        <div className="flex items-baseline justify-between gap-4">
+          <h1 style={FONTE} className="text-[18px] font-bold">Relatório de treino</h1>
+          <span className="text-[9px] text-neutral-500">
+            Gerado em {r.geradoEm}
+          </span>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-white/15 pt-3 text-[11px]">
-          <dt className="rotulo text-[8.5px] leading-[1.6] text-white/45">Plano</dt>
-          <dd className="font-semibold break-words">
-            {r.plano}
-            {r.plano !== r.arquivo && <span className="tabular-data ml-2 text-[9.5px] font-normal text-white/45">{r.arquivo}</span>}
-          </dd>
-          <dt className="rotulo text-[8.5px] leading-[1.6] text-white/45">Período</dt>
-          <dd className="font-semibold">{r.periodo.rotulo}</dd>
-          <dt className="rotulo text-[8.5px] leading-[1.6] text-white/45">Gerado em</dt>
-          <dd className="tabular-data text-white/75">{r.geradoEm}</dd>
-        </dl>
+        <table className="mt-2 border-collapse text-[10px]">
+          <tbody>
+            {[
+              ["Atleta", r.atleta],
+              ["Plano", r.plano],
+              ["Período", r.periodo.rotulo],
+            ].map(([k, v]) => (
+              <tr key={k}>
+                <td className="py-0.5 pr-4 text-neutral-500">{k}</td>
+                <td className="py-0.5 font-semibold">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </header>
 
-      <dl className="grid grid-cols-5 gap-2">
-        <Numero valor={`${r.resumo.concluidas}/${r.resumo.planejadas}`} rotulo="Sessões concluídas" />
-        <Numero valor={String(r.resumo.comRegistro)} rotulo="Sessões com registro" />
-        <Numero valor={String(r.resumo.series)} rotulo="Séries registradas" />
-        <Numero valor={r.resumo.kg > 0 ? formatarNumero(r.resumo.kg, 0) : "—"} rotulo="Kg somados" />
-        <Numero
-          valor={r.resumo.esforcoMedio !== null ? formatarNumero(r.resumo.esforcoMedio, 1) : "—"}
-          rotulo="Esforço médio"
-          nota={r.resumo.esforcoMedio !== null ? "escala de 1 a 10" : undefined}
-        />
-      </dl>
+      <table className="w-full table-fixed border-collapse text-center">
+        <thead>
+          <tr>
+            {resumo.map(([k]) => (
+              <th
+                key={k}
+                className="border border-neutral-400 bg-neutral-100 px-1.5 py-1 text-[9px] font-semibold"
+              >
+                {k}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {resumo.map(([k, v]) => (
+              <td
+                key={k}
+                className="border border-neutral-400 px-1.5 py-1.5 text-[12px] font-semibold tabular-nums"
+              >
+                {v}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
 
       {r.tipo === "generico" || r.tipo === null ? (
-        <p className="rounded-xl bg-bone px-4 py-6 text-center text-sm text-cinza">
+        <p className="text-neutral-600">
           Esse formato de planilha ainda não tem relatório por sessão.
         </p>
-      ) : r.sessoes.length === 0 ? (
-        <p className="rounded-xl bg-bone px-4 py-6 text-center text-sm text-cinza">Nenhuma sessão do plano cai nesse período.</p>
+      ) : treinaveis.length === 0 ? (
+        <p className="text-neutral-600">
+          Nenhuma sessão do plano cai nesse período.
+        </p>
       ) : (
-        [...porGrupo.entries()].map(([gi, sessoes]) => {
-          const g = r.grupos[gi];
-          return (
-            <Secao key={gi} titulo={variosGrupos || r.tipo === "semana" ? [g.rotulo, g.subtitulo].filter(Boolean).join(" · ") : "Sessões"}>
-              {g.observacoes && (
-                <p className="rounded-lg bg-sinal/20 px-3 py-1.5 text-[10.5px] leading-snug">
-                  <span className="rotulo mr-2 text-[8.5px]">Obs. da semana</span>
-                  {g.observacoes}
-                </p>
-              )}
-              <ul className="flex flex-col gap-2">
-                {sessoes.map((s) => (
-                  <Sessao key={s.sessao.chave} s={s} registros={r.registros} />
-                ))}
-              </ul>
-            </Secao>
-          );
-        })
+        <>
+          {treinaveis.length > 1 && (
+            <section className="flex flex-col gap-1.5">
+              <Titulo>Sessões do período</Titulo>
+              <table className="w-full border-collapse text-[9.5px]">
+                <thead>
+                  <tr>
+                    <th className={th}>Data</th>
+                    <th className={th}>Sessão</th>
+                    <th className={th}>Situação</th>
+                    <th className={th}>Horário</th>
+                    <th className={`${th} text-center`}>Esforço</th>
+                    <th className={`${th} text-center`}>Sono</th>
+                    <th className={`${th} text-center`}>Dor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {treinaveis.map((s) => (
+                    <tr key={s.sessao.chave} className="break-inside-avoid">
+                      <td className={`${td} whitespace-nowrap`}>{quando(s)}</td>
+                      <td className={td}>
+                        {s.sessao.titulo || s.sessao.rotulo}
+                      </td>
+                      <td className={`${td} whitespace-nowrap`}>
+                        {situacao(s, r.registros)}
+                      </td>
+                      <td className={`${td} whitespace-nowrap tabular-nums`}>
+                        {s.horario
+                          ? `${s.horario.inicio}–${s.horario.fim}`
+                          : "—"}
+                      </td>
+                      <td className={`${td} text-center tabular-nums`}>
+                        {s.feedback ? s.feedback.esforco : "—"}
+                      </td>
+                      <td className={`${td} text-center tabular-nums`}>
+                        {s.feedback?.sono ?? "—"}
+                      </td>
+                      <td className={`${td} text-center tabular-nums`}>
+                        {s.feedback?.dor ?? "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {comAtividade.length > 0 ? (
+            <section className="flex flex-col gap-4">
+              <Titulo>Detalhe das sessões</Titulo>
+              {comAtividade.map((s) => (
+                <DetalheSessao
+                  key={s.sessao.chave}
+                  s={s}
+                  registros={r.registros}
+                />
+              ))}
+            </section>
+          ) : (
+            <p className="text-neutral-600">
+              Nenhuma sessão registrada nesse período.
+            </p>
+          )}
+        </>
       )}
 
       {graficos && (
-        <div className="flex break-before-page flex-col gap-5">
+        <section className="flex break-before-page flex-col gap-3">
           {r.cargas.length > 0 && (
-            <Secao titulo="Evolução das cargas">
+            <>
+              <Titulo>Evolução das cargas</Titulo>
               <GraficosCarga graficos={r.cargas} />
-            </Secao>
+            </>
           )}
           {r.tiros.length > 0 && (
-            <Secao titulo="Evolução dos tiros">
+            <>
+              <Titulo>Evolução dos tiros</Titulo>
               <GraficosTiros graficos={r.tiros} />
-            </Secao>
+            </>
           )}
-          <p className="text-[9.5px] leading-snug text-cinza">
-            Gráficos com os treinos registrados em todos os planos do atleta até o fim do período (últimos 12 de cada
-            exercício).
-            {r.cargas.length > 0 && " Carga: maior carga de cada treino; 1RM estimado pela fórmula de Epley quando há repetições."}
+          <p className="text-[9px] text-neutral-500">
+            Treinos registrados em todos os planos do atleta até o fim do
+            período (últimos 12 de cada exercício).
+            {r.cargas.length > 0 &&
+              " Carga: maior carga de cada treino; 1RM estimado pela fórmula de Epley."}
+            {r.tiros.length > 0 &&
+              " Tiros: quanto mais baixo o ponto, mais rápido."}
           </p>
-        </div>
+        </section>
       )}
 
-      {!graficos && r.resumo.series > 0 && (
-        <p className="text-[9.5px] leading-snug text-cinza">
-          Gráficos de evolução aparecem quando o mesmo exercício (ou tiro da mesma distância) tem registro em pelo menos
-          dois treinos.
-        </p>
-      )}
-
-      {r.legenda && <p className="tabular-data text-[9.5px] leading-relaxed text-cinza">{r.legenda}</p>}
-
-      <footer className="flex flex-wrap justify-between gap-2 border-t border-ash pt-2 text-[9px] text-cinza">
+      <footer className="flex justify-between gap-2 border-t border-neutral-400 pt-1 text-[8.5px] text-neutral-500">
         <span>
-          {r.atleta} · {r.plano}
+          {r.atleta} — {r.plano}
         </span>
-        {r.temHorario && <span>Início e término: do primeiro ao último registro feito no dia do treino.</span>}
+        {r.temHorario && (
+          <span>
+            Horário: do primeiro ao último registro feito no dia do treino.
+          </span>
+        )}
       </footer>
     </article>
   );

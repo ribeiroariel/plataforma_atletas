@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseTreino } from "@/lib/planilha/parseTreino";
-import { dataCurta, hojeBrasilIso, tituloDoPlano } from "@/lib/datas";
+import { dataCurta, diaDaSemanaLongo, hojeBrasilIso, segundaDaSemana, somarDias, tituloDoPlano } from "@/lib/datas";
 import type { PontoExercicio } from "@/components/evolucao/GraficoExercicio";
 import { gruposDaSemana, gruposDosBlocos, type GrupoTela, type SessaoTela } from "./montarSessoes";
 import { buscarFeedbackDoPlano, buscarRegistrosDoPlano, type FeedbackSessao } from "./logs";
@@ -30,7 +30,7 @@ const MAX_GRAFICOS_CARGA = 6;
 // Pontos por gráfico: os treinos mais recentes até o fim do período.
 const MAX_PONTOS = 12;
 
-export type OpcaoPeriodo = { valor: string; rotulo: string };
+export type Escopo = "dia" | "semana" | "mes";
 
 export type Horario = { inicio: string; fim: string };
 
@@ -42,8 +42,6 @@ export type SessaoRelatorio = {
   feedback?: FeedbackSessao;
   horario?: Horario;
 };
-
-export type GrupoRelatorio = { indice: number; rotulo: string; subtitulo?: string; observacoes?: string };
 
 export type GraficoCarga = { nome: string; pontos: PontoExercicio[] };
 
@@ -60,9 +58,10 @@ export type Relatorio = {
   plano: string;
   arquivo: string;
   tipo: "semana" | "blocos" | "generico" | null;
-  periodo: { valor: string; rotulo: string; de?: string; ate?: string };
-  opcoes: OpcaoPeriodo[];
-  grupos: GrupoRelatorio[];
+  // escopo e data de referência (o dia, um dia da semana ou do mês).
+  periodo: { escopo: Escopo; data: string; rotulo: string; de: string; ate: string };
+  // Primeira e última data do plano, pra limitar a escolha na tela.
+  limites?: { de: string; ate: string };
   sessoes: SessaoRelatorio[];
   registros: RegistroMapa;
   resumo: {
@@ -76,11 +75,10 @@ export type Relatorio = {
   temHorario: boolean;
   cargas: GraficoCarga[];
   tiros: GraficoTiro[];
-  legenda?: string;
   geradoEm: string;
 };
 
-export type BuscaRelatorio = { periodo?: string; de?: string; ate?: string };
+export type BuscaRelatorio = { escopo?: string; data?: string };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -94,11 +92,6 @@ export function intervaloTexto(de: string, ate: string): string {
   return ano(de) === ano(ate)
     ? `${dataCurta(de)} a ${dataCurta(ate)} ${ano(ate)}`
     : `${dataCurta(de)} ${ano(de)} a ${dataCurta(ate)} ${ano(ate)}`;
-}
-
-function limitesDoGrupo(g: GrupoTela): { de?: string; ate?: string } {
-  const datas = g.sessoes.map((s) => s.data).filter((d): d is string => !!d).sort();
-  return { de: datas[0], ate: datas[datas.length - 1] };
 }
 
 // Início e término do treino a partir da hora dos registros: do primeiro
@@ -124,46 +117,32 @@ function calcularHorario(
   return { inicio: fmtHora.format(new Date(inicio)), fim: fmtHora.format(new Date(fim)) };
 }
 
-function escolherPeriodo(
-  grupos: GrupoTela[],
-  tipo: Relatorio["tipo"],
-  busca: BuscaRelatorio,
-  temAtividade: (g: GrupoTela) => boolean,
-  hoje: string,
-): Relatorio["periodo"] {
-  if (tipo !== "semana") return { valor: "tudo", rotulo: "Plano inteiro" };
+const MESES = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
 
-  const daSemana = (i: number): Relatorio["periodo"] => {
-    const { de, ate } = limitesDoGrupo(grupos[i]);
-    return {
-      valor: `s${i + 1}`,
-      rotulo: de && ate ? `${grupos[i].rotulo} · ${intervaloTexto(de, ate)}` : grupos[i].rotulo,
-      de,
-      ate,
-    };
-  };
+function ultimoDiaDoMes(iso: string): string {
+  const [a, m] = iso.split("-").map(Number);
+  const d = new Date(Date.UTC(a, m, 0));
+  return d.toISOString().slice(0, 10);
+}
 
-  if (busca.periodo === "datas" && busca.de && busca.ate && ISO.test(busca.de) && ISO.test(busca.ate)) {
-    const [de, ate] = busca.de <= busca.ate ? [busca.de, busca.ate] : [busca.ate, busca.de];
-    return { valor: "datas", rotulo: intervaloTexto(de, ate), de, ate };
+// Dia, semana (segunda a domingo) ou mês que contém a data de referência.
+export function limitesDoPeriodo(escopo: Escopo, data: string): Relatorio["periodo"] {
+  if (escopo === "dia") {
+    const [a, m, d] = data.split("-").map(Number);
+    return { escopo, data, de: data, ate: data, rotulo: `${diaDaSemanaLongo(data)}, ${d} de ${MESES[m - 1]} de ${a}` };
   }
-  if (busca.periodo === "tudo") {
-    const de = limitesDoGrupo(grupos[0]).de;
-    const ate = limitesDoGrupo(grupos[grupos.length - 1]).ate;
-    return { valor: "tudo", rotulo: de && ate ? `Plano inteiro · ${intervaloTexto(de, ate)}` : "Plano inteiro", de, ate };
+  if (escopo === "mes") {
+    const de = `${data.slice(0, 7)}-01`;
+    const [a, m] = data.split("-").map(Number);
+    const nome = MESES[m - 1];
+    return { escopo, data, de, ate: ultimoDiaDoMes(data), rotulo: `${nome[0].toUpperCase()}${nome.slice(1)} de ${a}` };
   }
-  const n = Number(busca.periodo?.match(/^s(\d+)$/)?.[1]);
-  if (n >= 1 && n <= grupos.length) return daSemana(n - 1);
-
-  // Sem escolha: a semana de hoje; fora do plano, a última semana com
-  // treino registrado; sem nada registrado, a primeira.
-  const atual = grupos.findIndex((g) => {
-    const { de, ate } = limitesDoGrupo(g);
-    return !!de && !!ate && hoje >= de && hoje <= ate;
-  });
-  if (atual >= 0) return daSemana(atual);
-  const ultimaComTreino = grupos.findLastIndex(temAtividade);
-  return daSemana(Math.max(0, ultimaComTreino));
+  const de = segundaDaSemana(data);
+  const ate = somarDias(de, 6);
+  return { escopo, data, de, ate, rotulo: `Semana de ${intervaloTexto(de, ate)}` };
 }
 
 export async function montarRelatorio(
@@ -216,21 +195,26 @@ export async function montarRelatorio(
   }
 
   const hoje = hojeBrasilIso();
-  const temAtividade = (g: GrupoTela) =>
-    g.sessoes.some((s) => concluidas.has(s.chave) || registrosDaSessao(registros, s.chave).length > 0);
-  const periodo = escolherPeriodo(grupos, tipo, busca, temAtividade, hoje);
-
-  const opcoes: OpcaoPeriodo[] =
+  const datasDoPlano = grupos.flatMap((g) => g.sessoes.filter((x) => !x.antesDoInicio).map((x) => x.data)).filter((d): d is string => !!d).sort();
+  const limites = datasDoPlano.length ? { de: datasDoPlano[0], ate: datasDoPlano[datasDoPlano.length - 1] } : undefined;
+  const escopo: Escopo = busca.escopo === "dia" || busca.escopo === "mes" ? busca.escopo : "semana";
+  // Sem data escolhida: hoje, se cai dentro do plano; senão o último dia com
+  // treino registrado; senão o começo do plano.
+  const comAtividade = grupos
+    .flatMap((g) => g.sessoes)
+    .filter((x) => x.data && (concluidas.has(x.chave) || registrosDaSessao(registros, x.chave).length > 0))
+    .map((x) => x.data as string)
+    .sort();
+  const dataRef =
+    busca.data && ISO.test(busca.data)
+      ? busca.data
+      : limites && hoje >= limites.de && hoje <= limites.ate
+        ? hoje
+        : (comAtividade[comAtividade.length - 1] ?? limites?.de ?? hoje);
+  const periodo: Relatorio["periodo"] =
     tipo === "semana"
-      ? [
-          ...grupos.map((g, i) => {
-            const { de, ate } = limitesDoGrupo(g);
-            return { valor: `s${i + 1}`, rotulo: de && ate ? `${g.rotulo} · ${intervaloTexto(de, ate)}` : g.rotulo };
-          }),
-          { valor: "tudo", rotulo: "Plano inteiro" },
-          { valor: "datas", rotulo: "Escolher datas" },
-        ]
-      : [];
+      ? limitesDoPeriodo(escopo, dataRef)
+      : { escopo, data: dataRef, de: dataRef, ate: dataRef, rotulo: "Sessão inteira" };
 
   // Sessões do período, na ordem do plano. Dias antes da data de início do
   // plano não entram.
@@ -238,10 +222,7 @@ export async function montarRelatorio(
   grupos.forEach((g, gi) => {
     for (const sessao of g.sessoes) {
       if (sessao.antesDoInicio) continue;
-      if (tipo === "semana") {
-        if (periodo.valor.startsWith("s") && periodo.valor !== `s${gi + 1}`) continue;
-        if (periodo.valor === "datas" && (!sessao.data || sessao.data < periodo.de! || sessao.data > periodo.ate!)) continue;
-      }
+      if (tipo === "semana" && (!sessao.data || sessao.data < periodo.de || sessao.data > periodo.ate)) continue;
       const daSessao = registrosDaSessao(registros, sessao.chave);
       const data = sessao.data ?? daSessao.map((r) => r.data).sort()[0];
       sessoes.push({
@@ -274,7 +255,7 @@ export async function montarRelatorio(
 
   // Gráficos: só os exercícios e tiros que aparecem no período, com a
   // evolução de todos os planos do atleta até o fim do período.
-  const fim = [periodo.ate, ...treinaveis.map((s) => s.data)].filter((d): d is string => !!d).sort().pop() ?? hoje;
+  const fim = [tipo === "semana" ? periodo.ate : undefined, ...treinaveis.map((s) => s.data)].filter((d): d is string => !!d).sort().pop() ?? hoje;
   const exerciciosDeCarga = new Map<string, number>(); // chave -> séries no período
   const distancias = new Set<number>();
   for (const s of treinaveis) {
@@ -355,15 +336,13 @@ export async function montarRelatorio(
     arquivo: plano.nome_arquivo,
     tipo,
     periodo,
-    opcoes,
-    grupos: grupos.map((g, i) => ({ indice: i, rotulo: g.rotulo, subtitulo: g.subtitulo, observacoes: g.observacoes })),
+    limites,
     sessoes,
     registros,
     resumo,
     temHorario: sessoes.some((s) => s.horario),
     cargas,
     tiros,
-    legenda: treino?.tipo === "semana" ? treino.legenda : undefined,
     geradoEm,
   };
 }
