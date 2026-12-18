@@ -273,9 +273,25 @@ a:hover > span > .icone,
 }
 
 @media print {
+  /* Rodapé próprio com o número da página. Com essas caixas de margem o
+     Chrome deixa de imprimir data, título e endereço do site no papel. */
   @page {
     size: A4;
-    margin: 14mm 15mm;
+    margin: 14mm 15mm 16mm;
+    /* Caixa vazia em cima: tira a data e o título que o navegador põe ali. */
+    @top-center {
+      content: "";
+    }
+    @bottom-left {
+      content: "Relatório de treino";
+      font: 8px Arial, Helvetica, sans-serif;
+      color: #777;
+    }
+    @bottom-right {
+      content: "Página " counter(page) " de " counter(pages);
+      font: 8px Arial, Helvetica, sans-serif;
+      color: #777;
+    }
   }
   html,
   body {

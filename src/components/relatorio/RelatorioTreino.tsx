@@ -10,6 +10,12 @@ import {
 } from "@/lib/treino/registros";
 import type { Relatorio, SessaoRelatorio } from "@/lib/treino/relatorio";
 import { formatarTempo } from "@/lib/tempo";
+
+// Tiros de uma série escritos todos com as mesmas casas: se um tiro tem
+// centésimos, todos têm (1'28,40'' e não 1'28,4'' ao lado de 1'41,31'').
+function casasDosTempos(segundos: number[]): number {
+  return segundos.some((s) => Math.round(s * 100) % 100 !== 0) ? 2 : 0;
+}
 import { GraficosCarga, GraficosTiros } from "./GraficosRelatorio";
 
 // A folha do relatório, em formato de planilha: uma fonte só, preto e cinza,
@@ -51,15 +57,25 @@ function textoSeries(feitos: Record<number, RegistroExercicio>): string {
       r.reps === lista[0].reps &&
       r.metrica === lista[0].metrica,
   );
+  // Sempre "kg" colado na carga e "reps" escrito: "45×14 kg" dava a
+  // impressão de 14 kg com 45 repetições.
   if (kg) {
-    if (iguais && lista.length > 1)
+    const reps = (r: RegistroExercicio) => (r.reps ? `${r.reps} reps` : "");
+    if (iguais)
       return lista[0].reps
-        ? `${lista.length} × ${lista[0].reps} com ${formatarNumero(lista[0].valor)} kg`
-        : `${lista.length} séries com ${formatarNumero(lista[0].valor)} kg`;
-    return `${lista.map((r) => `${formatarNumero(r.valor)}${r.reps ? `×${r.reps}` : ""}`).join(", ")} kg`;
+        ? `${lista.length} ${lista.length > 1 ? "séries" : "série"} de ${lista[0].reps} reps com ${formatarNumero(lista[0].valor)} kg`
+        : `${lista.length} ${lista.length > 1 ? "séries" : "série"} com ${formatarNumero(lista[0].valor)} kg`;
+    if (lista.every((r) => r.valor === lista[0].valor))
+      return `${lista.length} séries com ${formatarNumero(lista[0].valor)} kg (${lista.map((r) => r.reps ?? "?").join(", ")} reps)`;
+    return lista.map((r) => `${formatarNumero(r.valor)} kg${r.reps ? ` × ${reps(r)}` : ""}`).join(" · ");
   }
   if (iguais && lista.length > 1 && lista[0].metrica === "corporal")
-    return `${lista.length} × ${formatarNumero(lista[0].valor)}`;
+    return `${lista.length} séries de ${formatarNumero(lista[0].valor)} reps`;
+  if (lista.every((r) => r.metrica === "tempo")) {
+    const seg = lista.map((r) => r.valor * 60);
+    const casas = casasDosTempos(seg);
+    return seg.map((s) => formatarTempo(s, casas)).join(" · ");
+  }
   return lista.map((r) => textoValorRegistro(r)).join(", ");
 }
 
@@ -67,7 +83,8 @@ function observacao(feitos: Record<number, RegistroExercicio>): string {
   const lista = Object.values(feitos);
   if (lista.length > 1 && lista.every((r) => r.metrica === "tempo")) {
     const t = lista.map((r) => r.valor * 60);
-    return `Melhor ${formatarTempo(Math.min(...t))}; média ${formatarTempo(t.reduce((a, b) => a + b, 0) / t.length)}`;
+    const casas = casasDosTempos(t);
+    return `Melhor ${formatarTempo(Math.min(...t), casas)} · média ${formatarTempo(t.reduce((a, b) => a + b, 0) / t.length, casas)}`;
   }
   const rm = lista.reduce(
     (m, r) =>
@@ -107,11 +124,11 @@ function DetalheSessao({
   let n = 0;
 
   return (
-    <section className="break-inside-avoid-page">
+    <section>
       <h3 style={FONTE} className="break-after-avoid border-b border-black pb-0.5 text-[11px] font-bold">
-        {quando(s)} — {sessao.titulo || sessao.rotulo}
+        {quando(s)} <span className="font-normal">— {sessao.titulo || sessao.rotulo}</span>
       </h3>
-      <p className="mt-0.5 mb-1 text-[9.5px] text-neutral-600">
+      <p className="mt-0.5 mb-1.5 break-after-avoid text-[9.5px] text-neutral-600">
         {linha2.join(" · ")}
       </p>
       {!temExercicio ? (
@@ -227,21 +244,24 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
     ],
   ];
 
+  // Rodapé de cada folha impressa com atleta e período. Vai como CSS porque
+  // o conteúdo das margens da página só se define em @page.
+  const textoCss = (t: string) => `"${t.replace(/["\\\n]/g, " ")}"`;
+  const rodape = `@media print { @page { @bottom-left { content: ${textoCss(`${r.atleta} · ${r.periodo.rotulo.toUpperCase()}`)}; } } }`;
+
   return (
     <article style={FONTE} className="flex flex-col gap-5 text-[10px] leading-snug text-black">
+      <style>{rodape}</style>
       <header className="border-b-2 border-black pb-2">
         <div className="flex items-baseline justify-between gap-4">
           <h1 style={FONTE} className="text-[18px] font-bold">Relatório de treino</h1>
-          <span className="text-[9px] text-neutral-500">
-            GERADO EM {r.geradoEm.toUpperCase()}
-          </span>
+          <span className="text-[11px] font-semibold tracking-wide">{r.periodo.rotulo.toUpperCase()}</span>
         </div>
         <table className="mt-2 border-collapse text-[10px]">
           <tbody>
             {[
               ["Atleta", r.atleta],
               ["Plano", r.plano],
-              ["Período", r.periodo.rotulo.toUpperCase()],
             ].map(([k, v]) => (
               <tr key={k}>
                 <td className="py-0.5 pr-4 text-neutral-500">{k}</td>
@@ -375,7 +395,7 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
       )}
 
       {graficos && (
-        <section className="flex break-before-page flex-col gap-3">
+        <section className="flex flex-col gap-3">
           {r.cargas.length > 0 && (
             <>
               <Titulo>Evolução das cargas</Titulo>
@@ -392,22 +412,18 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
             Treinos registrados em todos os planos do atleta até o fim do
             período (últimos 12 de cada exercício).
             {r.cargas.length > 0 &&
-              " Carga: maior carga de cada treino; 1RM estimado pela fórmula de Epley."}
+              " Carga: maior carga de cada treino; 1RM estimado pela fórmula de Brzycki (até 10 repetições) ou de Mayhew (11 a 20)."}
             {r.tiros.length > 0 &&
               " Tiros: quanto mais baixo o ponto, mais rápido."}
           </p>
         </section>
       )}
 
-      <footer className="flex justify-between gap-2 border-t border-neutral-400 pt-1 text-[8.5px] text-neutral-500">
+      <footer className="flex flex-col gap-0.5 border-t border-neutral-400 pt-1 text-[8.5px] text-neutral-500">
+        {r.temHorario && <span>Horário: do primeiro ao último registro feito no dia do treino.</span>}
         <span>
-          {r.atleta} — {r.plano}
+          {r.atleta} · {r.plano} · gerado em {r.geradoEm.toUpperCase()}
         </span>
-        {r.temHorario && (
-          <span>
-            Horário: do primeiro ao último registro feito no dia do treino.
-          </span>
-        )}
       </footer>
     </article>
   );
