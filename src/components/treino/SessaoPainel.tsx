@@ -18,11 +18,12 @@ import {
 import {
   chavePeriodos,
   dividirEmPeriodos,
+  semEstimativa,
   gravarPeriodos,
   lerPeriodos,
   type EstadoPeriodos,
 } from "@/lib/treino/periodos";
-import { salvarFeedbackSessao } from "@/lib/actions/sessao";
+import { salvarFeedbackSessao, salvarHorarioSessao } from "@/lib/actions/sessao";
 import { dataCurta, hojeLocalIso } from "@/lib/datas";
 import { compartilharResumo } from "@/lib/treino/compartilhar";
 import type { FeedbackSessao } from "@/lib/treino/logs";
@@ -233,6 +234,36 @@ export function SessaoPainel({
   const [dor, setDor] = useState<number | null>(feedback?.dor ?? null);
   const [avisoCompartilhar, setAvisoCompartilhar] = useState("");
   const dataId = useId();
+  // Horário do treino informado pelo atleta (vazio = automático).
+  const [horaInicio, setHoraInicio] = useState(feedback?.horaInicio ?? "");
+  const [horaFim, setHoraFim] = useState(feedback?.horaFim ?? "");
+  const [editandoHorario, setEditandoHorario] = useState(false);
+  const [avisoHorario, setAvisoHorario] = useState("");
+  const [salvandoHorario, setSalvandoHorario] = useState(false);
+
+  // Ao abrir o "Como foi?": sugere o início pelo cronômetro do 1º bloco e o
+  // fim pela hora de agora. O atleta corrige se quiser.
+  function abrirFechamento() {
+    const fmt = (ms: number) =>
+      new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+    const inicios = Object.values(periodosRef.current.cronos).map((c) => c.inicio);
+    if (!horaInicio && inicios.length > 0) setHoraInicio(fmt(Math.min(...inicios)));
+    if (!horaFim) setHoraFim(fmt(agoraMs()));
+    setFechando(true);
+  }
+
+  async function guardarHorario() {
+    setSalvandoHorario(true);
+    setAvisoHorario("");
+    const r = await salvarHorarioSessao(planoId, sessao.chave, horaInicio || null, horaFim || null);
+    setSalvandoHorario(false);
+    if ("erro" in r) {
+      setAvisoHorario(r.erro);
+      return;
+    }
+    if (feedback) onFeedback({ ...feedback, horaInicio: horaInicio || null, horaFim: horaFim || null });
+    setEditandoHorario(false);
+  }
 
   const exercicios = sessao.roteiro.filter((i) => i.tipo === "exercicio");
   const comRegistro = exercicios.filter(
@@ -297,7 +328,7 @@ export function SessaoPainel({
   // toda depois da academia).
   const primeiroTiro = exercicios.find((e) => !e.geral && ehTiroDaPlanilha(e.unidade));
   const atalhos: { rotulo: string; alvo: string }[] = [
-    ...(comPeriodos ? partes.map((p) => ({ rotulo: (p.titulo ?? `Parte ${p.indice + 1}`).split(/\s+[–—-]\s+/)[0], alvo: `parte-${sessao.chave}-${p.indice}` })) : []),
+    ...(comPeriodos ? partes.map((p) => ({ rotulo: semEstimativa(p.titulo ?? `Parte ${p.indice + 1}`).split(/\s+[–—-]\s+/)[0], alvo: `parte-${sessao.chave}-${p.indice}` })) : []),
     ...(primeiroTiro
       ? [{ rotulo: "Tiros", alvo: `ex-${sessao.chave}-${primeiroTiro.unidade.itemIndex}` }]
       : []),
@@ -373,8 +404,17 @@ export function SessaoPainel({
       if (esforco !== null) {
         // Se a parte de esforço ainda não estiver ligada no banco, o treino
         // fica concluído do mesmo jeito — só o esforço não é guardado.
-        const f = await salvarFeedbackSessao(planoId, sessao.chave, esforco, sono, dor, data);
-        if ("ok" in f) onFeedback({ esforco, sono, dor, data });
+        const f = await salvarFeedbackSessao(
+          planoId,
+          sessao.chave,
+          esforco,
+          sono,
+          dor,
+          data,
+          horaInicio || null,
+          horaFim || null,
+        );
+        if ("ok" in f) onFeedback({ esforco, sono, dor, data, horaInicio: horaInicio || null, horaFim: horaFim || null });
       }
     });
   }
@@ -563,7 +603,7 @@ export function SessaoPainel({
                     </span>
                   )}
                   <span className={`rotulo ${travada ? "text-ink/60" : "text-tartan"}`}>
-                    {parte.titulo ?? "Treino do dia"}
+                    {parte.titulo ? semEstimativa(parte.titulo) : "Treino do dia"}
                   </span>
                   {travada && <span className="text-xs text-ink/60">· bloqueado</span>}
                 </div>
@@ -588,8 +628,20 @@ export function SessaoPainel({
                           }))
                         }
                         aria-expanded={!recolhida}
-                        className="min-h-[40px] rounded-full px-3 text-xs font-semibold text-white/80 transition-colors hover:bg-white/10"
+                        className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-bold text-ink transition-colors hover:bg-white/85"
                       >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="3"
+                          aria-hidden
+                          className={recolhida ? "rotate-180" : ""}
+                        >
+                          <path d="M6 15l6-6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                         {recolhida ? "Mostrar" : "Recolher"}
                       </button>
                     )}
@@ -712,6 +764,63 @@ export function SessaoPainel({
             ))}
           </dl>
 
+          <div className="flex flex-col gap-2 rounded-xl bg-white/10 p-3">
+            {editandoHorario ? (
+              <div className="flex flex-wrap items-end gap-2">
+                {[
+                  { rotulo: "Começou", valor: horaInicio, mudar: setHoraInicio },
+                  { rotulo: "Terminou", valor: horaFim, mudar: setHoraFim },
+                ].map((c) => (
+                  <label key={c.rotulo} className="flex flex-col gap-1 text-xs text-white/80">
+                    {c.rotulo}
+                    <input
+                      type="time"
+                      value={c.valor}
+                      onChange={(e) => c.mudar(e.target.value)}
+                      className="tabular-data min-h-[44px] rounded-lg bg-white/10 px-3 text-base text-white outline-none [color-scheme:dark] focus:ring-2 focus:ring-tartan"
+                    />
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  onClick={guardarHorario}
+                  disabled={salvandoHorario}
+                  className="min-h-[44px] rounded-lg bg-white px-4 text-sm font-bold text-ink disabled:opacity-60"
+                >
+                  {salvandoHorario ? "Salvando…" : "Salvar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditandoHorario(false)}
+                  className="min-h-[44px] rounded-lg px-3 text-sm text-white/80 hover:text-white"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm">
+                  <span className="rotulo mr-2 text-white/70">Horário</span>
+                  <span className="tabular-data font-semibold">
+                    {feedback?.horaInicio && feedback?.horaFim
+                      ? `${feedback.horaInicio} às ${feedback.horaFim}`
+                      : "automático (pelos registros)"}
+                  </span>
+                </p>
+                {feedback && (
+                  <button
+                    type="button"
+                    onClick={() => setEditandoHorario(true)}
+                    className="min-h-[40px] rounded-full border border-white/40 px-4 text-xs font-semibold transition-colors hover:bg-white/10"
+                  >
+                    {feedback.horaInicio ? "Corrigir horário" : "Informar horário"}
+                  </button>
+                )}
+              </div>
+            )}
+            {avisoHorario && <p className="text-xs text-sinal">{avisoHorario}</p>}
+          </div>
+
           {listaRecordes.length > 0 && (
             <ul className="flex flex-col gap-1 rounded-xl bg-sinal p-4 text-ink">
               <li className="rotulo text-[10px]">★ {listaRecordes.length === 1 ? "Novo recorde" : "Novos recordes"}</li>
@@ -781,6 +890,29 @@ export function SessaoPainel({
             opcional
           />
 
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-semibold text-ink">Horário do treino</legend>
+            <div className="flex flex-wrap gap-3">
+              {[
+                { rotulo: "Começou", valor: horaInicio, mudar: setHoraInicio },
+                { rotulo: "Terminou", valor: horaFim, mudar: setHoraFim },
+              ].map((c) => (
+                <label key={c.rotulo} className="flex flex-col gap-1 text-xs font-medium text-cinza">
+                  {c.rotulo}
+                  <input
+                    type="time"
+                    value={c.valor}
+                    onChange={(e) => c.mudar(e.target.value)}
+                    className="tabular-data min-h-[48px] rounded-xl bg-bone px-3 text-base text-ink ring-1 ring-ash outline-none focus:ring-2 focus:ring-tartan"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-cinza">
+              Já vem preenchido pelo cronômetro e pela hora de agora. Em branco, o site calcula pelos registros.
+            </p>
+          </fieldset>
+
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -810,7 +942,7 @@ export function SessaoPainel({
           </div>
           <button
             type="button"
-            onClick={() => setFechando(true)}
+            onClick={abrirFechamento}
             className="min-h-[52px] shrink-0 rounded-xl bg-tartan px-6 text-sm font-bold tracking-wide text-white uppercase transition-all hover:bg-tartan-escuro active:scale-[0.98]"
           >
             Concluir treino

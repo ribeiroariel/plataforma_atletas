@@ -231,11 +231,14 @@ export async function montarRelatorio(
         data,
         concluida: concluidas.has(sessao.chave),
         feedback: feedbacks[sessao.chave],
-        horario: calcularHorario(
-          daSessao[0]?.data ?? data,
-          marcasPorSessao.get(sessao.chave) ?? [],
-          concluidas.get(sessao.chave),
-        ),
+        horario:
+          feedbacks[sessao.chave]?.horaInicio && feedbacks[sessao.chave]?.horaFim
+            ? { inicio: feedbacks[sessao.chave].horaInicio!, fim: feedbacks[sessao.chave].horaFim! }
+            : calcularHorario(
+                daSessao[0]?.data ?? data,
+                marcasPorSessao.get(sessao.chave) ?? [],
+                concluidas.get(sessao.chave),
+              ),
       });
     }
   });

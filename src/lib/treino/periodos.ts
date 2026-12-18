@@ -8,6 +8,15 @@ export type ParteSessao = {
   itens: { item: ItemRoteiro; i: number }[];
 };
 
+// "Pista: 400m (≈40 min)" -> "Pista: 400m". O tempo real aparece no
+// cronômetro do bloco; a estimativa da planilha só confundia.
+export function semEstimativa(texto: string): string {
+  return texto
+    .replace(/\s*\((?:≈|~|aprox\.?|cerca de)\s*[^)]*\)/gi, "")
+    .replace(/\s*[–—-]?\s*(?:≈|~)\s*\d+(?:[.,]\d+)?\s*(?:h|min|minutos?|horas?)\b.*$/i, "")
+    .trim();
+}
+
 export function dividirEmPeriodos(roteiro: ItemRoteiro[]): ParteSessao[] {
   const partes: ParteSessao[] = [];
   let atual: ParteSessao = { indice: 0, titulo: null, itens: [] };

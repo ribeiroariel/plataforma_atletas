@@ -6,6 +6,17 @@ import { getAthleteId } from "@/lib/supabase/athlete";
 
 type Resultado = { ok: true } | { erro: string };
 
+const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function horaValida(v: string | null | undefined): boolean {
+  return v === null || v === undefined || RE_HORA.test(v);
+}
+
+// Coluna que ainda não existe no banco (migração do horário não rodada).
+function faltaColuna(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === "42703" || error.code === "PGRST204" || /hora_(inicio|fim)/.test(error.message ?? ""));
+}
+
 function inteiroEntre(v: number | null, min: number, max: number): boolean {
   return v === null || (Number.isInteger(v) && v >= min && v <= max);
 }
@@ -19,12 +30,16 @@ export async function salvarFeedbackSessao(
   sono: number | null,
   dor: number | null,
   data: string,
+  // Horário informado ("HH:MM"); undefined = não mexe.
+  horaInicio?: string | null,
+  horaFim?: string | null,
 ): Promise<Resultado> {
   if (!trainingPlanId) return { erro: "Treino inválido." };
   if (!sessionKey || sessionKey.length > 60) return { erro: "Sessão inválida." };
   if (!Number.isInteger(esforco) || esforco < 1 || esforco > 10) return { erro: "Escolha o esforço de 1 a 10." };
   if (!inteiroEntre(sono, 1, 5) || !inteiroEntre(dor, 0, 10)) return { erro: "Valor inválido." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: "Informe uma data válida." };
+  if (!horaValida(horaInicio) || !horaValida(horaFim)) return { erro: "Horário inválido." };
 
   const supabase = await createClient();
   const {
@@ -35,24 +50,67 @@ export async function salvarFeedbackSessao(
   const athleteId = await getAthleteId(supabase, user.id);
   if (!athleteId) return { erro: "Cadastro de atleta não encontrado." };
 
-  const { error } = await supabase.from("session_feedback").upsert(
-    {
-      athlete_id: athleteId,
-      training_plan_id: trainingPlanId,
-      session_key: sessionKey,
-      esforco,
-      sono,
-      dor,
-      data,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "training_plan_id,session_key" },
-  );
+  const base = {
+    athlete_id: athleteId,
+    training_plan_id: trainingPlanId,
+    session_key: sessionKey,
+    esforco,
+    sono,
+    dor,
+    data,
+    updated_at: new Date().toISOString(),
+  };
+  const horas = {
+    ...(horaInicio !== undefined ? { hora_inicio: horaInicio } : {}),
+    ...(horaFim !== undefined ? { hora_fim: horaFim } : {}),
+  };
+  let { error } = await supabase
+    .from("session_feedback")
+    .upsert({ ...base, ...horas }, { onConflict: "training_plan_id,session_key" });
+  // Antes da migração do horário: salva o resto mesmo assim.
+  if (faltaColuna(error) && Object.keys(horas).length > 0) {
+    ({ error } = await supabase.from("session_feedback").upsert(base, { onConflict: "training_plan_id,session_key" }));
+  }
 
   if (error) {
     console.error("[sessao] salvarFeedbackSessao", error);
     return { erro: "Não deu para salvar como foi o treino. Tente de novo." };
   }
+
+  revalidatePath(`/atleta/treinos/${trainingPlanId}`);
+  return { ok: true };
+}
+
+// Corrige só o horário do treino (depois de concluído).
+export async function salvarHorarioSessao(
+  trainingPlanId: string,
+  sessionKey: string,
+  horaInicio: string | null,
+  horaFim: string | null,
+): Promise<Resultado> {
+  if (!trainingPlanId) return { erro: "Treino inválido." };
+  if (!sessionKey || sessionKey.length > 60) return { erro: "Sessão inválida." };
+  if (!horaValida(horaInicio) || !horaValida(horaFim)) return { erro: "Horário inválido." };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { erro: "Sessão expirada. Entre novamente." };
+
+  const { data, error } = await supabase
+    .from("session_feedback")
+    .update({ hora_inicio: horaInicio, hora_fim: horaFim, updated_at: new Date().toISOString() })
+    .eq("training_plan_id", trainingPlanId)
+    .eq("session_key", sessionKey)
+    .select("id");
+
+  if (faltaColuna(error)) return { erro: "O horário ainda não está ligado no banco. Avise o treinador." };
+  if (error) {
+    console.error("[sessao] salvarHorarioSessao", error);
+    return { erro: "Não deu para salvar o horário. Tente de novo." };
+  }
+  if (!data || data.length === 0) return { erro: "Conclua o treino (com o esforço) antes de ajustar o horário." };
 
   revalidatePath(`/atleta/treinos/${trainingPlanId}`);
   return { ok: true };

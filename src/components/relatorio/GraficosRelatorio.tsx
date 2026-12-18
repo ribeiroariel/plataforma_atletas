@@ -72,7 +72,7 @@ function Quadro({ titulo, sub, series, children }: { titulo: string; sub: string
           {sub}
           {series.length > 1 && (
             <>
-              {" · "}
+              {". "}
               {series.map((s) => `${s.tracejada ? "tracejado" : "linha"}: ${s.nome}`).join("; ")}
             </>
           )}
@@ -97,7 +97,7 @@ export function GraficosCarga({ graficos }: { graficos: GraficoCarga[] }) {
           <Quadro
             key={g.nome}
             titulo={g.nome}
-            sub={`${g.pontos.length} treinos · ${kg(primeiro.maior)} → ${kg(ultimo.maior)} kg`}
+            sub={`${g.pontos.length} treinos, de ${kg(primeiro.maior)} para ${kg(ultimo.maior)} kg`}
             series={series}
           >
             <Grafico dados={g.pontos} x="data" formatoX={dataCurta} formatoY={kg} series={series} />
@@ -126,8 +126,8 @@ export function GraficosTiros({ graficos }: { graficos: GraficoTiro[] }) {
             titulo={`Tiros de ${g.distancia.toLocaleString("pt-BR")} m`}
             sub={
               g.porData
-                ? `${g.pontos.length} treinos · melhor ${formatarTempo(melhor)}`
-                : `Tiro a tiro do único treino registrado · melhor ${formatarTempo(melhor)}`
+                ? `${g.pontos.length} treinos. Melhor: ${formatarTempo(melhor)}`
+                : `Tiro a tiro do único treino registrado. Melhor: ${formatarTempo(melhor)}`
             }
             series={series}
           >

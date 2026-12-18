@@ -42,7 +42,20 @@ export async function buscarRegistrosDoPlano(supabase: SupabaseClient, planoId: 
   return registros;
 }
 
-export type FeedbackSessao = { esforco: number; sono: number | null; dor: number | null; data: string };
+export type FeedbackSessao = {
+  esforco: number;
+  sono: number | null;
+  dor: number | null;
+  data: string;
+  // Horário informado pelo atleta ("HH:MM"). Sem ele, vale o calculado.
+  horaInicio?: string | null;
+  horaFim?: string | null;
+};
+
+// "17:35:00" (banco) -> "17:35".
+function hhmm(v: unknown): string | null {
+  return typeof v === "string" && /^\d{2}:\d{2}/.test(v) ? v.slice(0, 5) : null;
+}
 
 // Esforço/bem-estar por sessão de um plano. Tabela nova: se ainda não existe,
 // devolve vazio.
@@ -50,13 +63,27 @@ export async function buscarFeedbackDoPlano(
   supabase: SupabaseClient,
   planoId: string,
 ): Promise<Record<string, FeedbackSessao>> {
-  const { data } = await supabase
+  // Com as colunas de horário; se a migração ainda não rodou, sem elas.
+  let { data, error }: { data: Record<string, unknown>[] | null; error: unknown } = await supabase
     .from("session_feedback")
-    .select("session_key, esforco, sono, dor, data")
+    .select("session_key, esforco, sono, dor, data, hora_inicio, hora_fim")
     .eq("training_plan_id", planoId);
+  if (error) {
+    ({ data, error } = await supabase
+      .from("session_feedback")
+      .select("session_key, esforco, sono, dor, data")
+      .eq("training_plan_id", planoId));
+  }
   const mapa: Record<string, FeedbackSessao> = {};
-  for (const f of data ?? []) {
-    mapa[f.session_key] = { esforco: f.esforco, sono: f.sono, dor: f.dor, data: f.data };
+  for (const f of (data ?? []) as Record<string, unknown>[]) {
+    mapa[f.session_key as string] = {
+      esforco: f.esforco as number,
+      sono: f.sono as number | null,
+      dor: f.dor as number | null,
+      data: f.data as string,
+      horaInicio: hhmm(f.hora_inicio),
+      horaFim: hhmm(f.hora_fim),
+    };
   }
   return mapa;
 }
