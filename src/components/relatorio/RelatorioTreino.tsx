@@ -57,15 +57,20 @@ function textoSeries(feitos: Record<number, RegistroExercicio>): string {
       r.reps === lista[0].reps &&
       r.metrica === lista[0].metrica,
   );
+  // Sempre "kg" colado na carga e "reps" escrito: "45×14 kg" dava a
+  // impressão de 14 kg com 45 repetições.
   if (kg) {
-    if (iguais && lista.length > 1)
+    const reps = (r: RegistroExercicio) => (r.reps ? `${r.reps} reps` : "");
+    if (iguais)
       return lista[0].reps
-        ? `${lista.length} × ${lista[0].reps} com ${formatarNumero(lista[0].valor)} kg`
-        : `${lista.length} séries com ${formatarNumero(lista[0].valor)} kg`;
-    return `${lista.map((r) => `${formatarNumero(r.valor)}${r.reps ? `×${r.reps}` : ""}`).join(", ")} kg`;
+        ? `${lista.length} ${lista.length > 1 ? "séries" : "série"} de ${lista[0].reps} reps com ${formatarNumero(lista[0].valor)} kg`
+        : `${lista.length} ${lista.length > 1 ? "séries" : "série"} com ${formatarNumero(lista[0].valor)} kg`;
+    if (lista.every((r) => r.valor === lista[0].valor))
+      return `${lista.length} séries com ${formatarNumero(lista[0].valor)} kg (${lista.map((r) => r.reps ?? "?").join(", ")} reps)`;
+    return lista.map((r) => `${formatarNumero(r.valor)} kg${r.reps ? ` × ${reps(r)}` : ""}`).join(" · ");
   }
   if (iguais && lista.length > 1 && lista[0].metrica === "corporal")
-    return `${lista.length} × ${formatarNumero(lista[0].valor)}`;
+    return `${lista.length} séries de ${formatarNumero(lista[0].valor)} reps`;
   if (lista.every((r) => r.metrica === "tempo")) {
     const seg = lista.map((r) => r.valor * 60);
     const casas = casasDosTempos(seg);
