@@ -6,6 +6,7 @@ import {
   ANILHAS_PADRAO,
   arredondarCarga,
   cargaParaReps,
+  confiancaRM,
   descreverAnilhas,
   estimar1RM,
   montarBarra,
@@ -67,7 +68,7 @@ function CalculadoraRM() {
   const kg = lerNumero(carga);
   const n = Math.round(lerNumero(reps));
   const rm = estimar1RM(kg, n);
-  const confiavel = n >= 1 && n <= 12;
+  const confianca = confiancaRM(n);
 
   return (
     <div className="flex flex-col gap-5">
@@ -91,9 +92,11 @@ function CalculadoraRM() {
         <p className="max-w-[16rem] text-xs text-white/80">
           {rm <= 0
             ? "Preencha carga e repetições."
-            : confiavel
-              ? "Estimativa pela fórmula de Epley. É uma referência, não um teste de carga máxima."
-              : "Acima de 12 repetições a estimativa perde precisão — use uma série mais pesada e curta."}
+            : confianca === "boa"
+              ? "Fórmula de Brzycki (até 10 repetições). É uma referência, não um teste de carga máxima."
+              : confianca === "media"
+                ? "Fórmula de Mayhew (11 a 20 repetições): estimativa razoável. Séries mais curtas dão um número mais preciso."
+                : "Acima de 20 repetições a estimativa é só uma referência — use uma série mais pesada e curta."}
         </p>
       </div>
 

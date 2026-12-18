@@ -32,7 +32,7 @@ function situacao(s: SessaoRelatorio, registros: RegistroMapa): string {
 
 function quando(s: SessaoRelatorio): string {
   return s.data
-    ? `${diaDaSemanaLongo(s.data)}, ${dataCurta(s.data)}`
+    ? `${diaDaSemanaLongo(s.data)}, ${dataCurta(s.data)}`.toUpperCase()
     : s.sessao.rotulo;
 }
 
@@ -91,9 +91,9 @@ function DetalheSessao({
   const linha2 = [
     situacao(s, registros),
     s.horario && `${s.horario.inicio}–${s.horario.fim}`,
-    f && `Esforço ${f.esforco}/10`,
-    f && f.sono !== null && `Sono ${f.sono}/5`,
-    f && f.dor !== null && `Dor ${f.dor}/10`,
+    f && `Esforço ${f.esforco} (de 1 a 10)`,
+    f && f.sono !== null && `Sono ${f.sono} (de 1 a 5)`,
+    f && f.dor !== null && `Dor ${f.dor} (de 0 a 10)`,
   ].filter(Boolean);
   // O "registro geral" que o site oferece em sessões sem exercício só entra
   // se tiver algo registrado.
@@ -222,7 +222,7 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
     [
       "Esforço médio",
       r.resumo.esforcoMedio !== null
-        ? `${formatarNumero(r.resumo.esforcoMedio, 1)} / 10`
+        ? `${formatarNumero(r.resumo.esforcoMedio, 1)} (de 1 a 10)`
         : "—",
     ],
   ];
@@ -233,7 +233,7 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
         <div className="flex items-baseline justify-between gap-4">
           <h1 style={FONTE} className="text-[18px] font-bold">Relatório de treino</h1>
           <span className="text-[9px] text-neutral-500">
-            Gerado em {r.geradoEm}
+            GERADO EM {r.geradoEm.toUpperCase()}
           </span>
         </div>
         <table className="mt-2 border-collapse text-[10px]">
@@ -241,7 +241,7 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
             {[
               ["Atleta", r.atleta],
               ["Plano", r.plano],
-              ["Período", r.periodo.rotulo],
+              ["Período", r.periodo.rotulo.toUpperCase()],
             ].map(([k, v]) => (
               <tr key={k}>
                 <td className="py-0.5 pr-4 text-neutral-500">{k}</td>
@@ -279,6 +279,26 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
         </tbody>
       </table>
 
+      {/* As três escalas andam em sentidos diferentes: esforço alto é treino
+          pesado, sono alto é noite boa. A legenda evita ler errado. */}
+      <table className="w-full border-collapse text-[9px] break-inside-avoid">
+        <caption className="pb-1 text-left text-[9px] font-bold tracking-wide uppercase">Como ler as escalas</caption>
+        <tbody>
+          {[
+            ["Esforço", "de 1 a 10", "1 = passeio · 10 = no limite", "quanto MAIOR, mais pesado foi o treino"],
+            ["Sono", "de 1 a 5", "1 = péssimo · 5 = ótimo", "quanto MAIOR, melhor foi a noite"],
+            ["Dor", "de 0 a 10", "0 = nenhuma · 10 = insuportável", "quanto MAIOR, mais dor"],
+          ].map(([nome, faixa, extremos, sentido]) => (
+            <tr key={nome}>
+              <td className="border border-neutral-400 px-1.5 py-0.5 font-semibold">{nome}</td>
+              <td className="border border-neutral-400 px-1.5 py-0.5 whitespace-nowrap">{faixa}</td>
+              <td className="border border-neutral-400 px-1.5 py-0.5">{extremos}</td>
+              <td className="border border-neutral-400 px-1.5 py-0.5">{sentido}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
       {r.tipo === "generico" || r.tipo === null ? (
         <p className="text-neutral-600">
           Esse formato de planilha ainda não tem relatório por sessão.
@@ -299,9 +319,9 @@ export function RelatorioTreino({ r }: { r: Relatorio }) {
                     <th className={th}>Sessão</th>
                     <th className={th}>Situação</th>
                     <th className={th}>Horário</th>
-                    <th className={`${th} text-center`}>Esforço</th>
-                    <th className={`${th} text-center`}>Sono</th>
-                    <th className={`${th} text-center`}>Dor</th>
+                    <th className={`${th} text-center whitespace-nowrap`}>Esforço (1–10)</th>
+                    <th className={`${th} text-center whitespace-nowrap`}>Sono (1–5)</th>
+                    <th className={`${th} text-center whitespace-nowrap`}>Dor (0–10)</th>
                   </tr>
                 </thead>
                 <tbody>
