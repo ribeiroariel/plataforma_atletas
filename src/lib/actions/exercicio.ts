@@ -102,6 +102,8 @@ export async function registrarExercicio(
   data: string,
   // Repetições daquela série (só carga). undefined = não mexe; null = apaga.
   reps?: number | null,
+  // Descanso medido pelo cronômetro do site (segundos), quando o atleta usou.
+  descansoCronometro?: number | null,
 ): Promise<{ ok: true; descanso?: number } | { erro: string }> {
   if (!trainingPlanId) return { erro: "Treino inválido." };
   if (!sessionKey || sessionKey.length > 60) return { erro: "Sessão inválida." };
@@ -144,25 +146,34 @@ export async function registrarExercicio(
     .maybeSingle();
 
   // Intervalo real: só na primeira vez que a série é gravada (corrigir a
-  // carga depois não muda o descanso). É o tempo desde a série gravada mais
-  // recentemente no mesmo exercício e na mesma sessão. Mais de 30 min, ou
-  // outro dia, não é descanso entre séries: fica sem.
+  // carga depois não muda o descanso).
+  //  1. Se o atleta usou o cronômetro de descanso (com pausa e "encerrar"),
+  //     vale o tempo dele.
+  //  2. Senão, é o tempo desde o último registro da MESMA SESSÃO — de
+  //     qualquer exercício, pra contar também o intervalo entre exercícios.
+  // Mais de 30 min, ou outro dia, não é descanso: fica sem.
   const agoraMs = Date.now();
   let descansoSeg: number | null = null;
   if (!anterior) {
-    const { data: outras } = await supabase
-      .from("exercise_logs")
-      .select("created_at, data")
-      .eq("training_plan_id", trainingPlanId)
-      .eq("session_key", sessionKey)
-      .eq("item_index", itemIndex)
-      .neq("serie", serie)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    const ultima = outras?.[0];
-    if (ultima && ultima.data === data) {
-      const seg = Math.round((agoraMs - new Date(ultima.created_at).getTime()) / 1000);
-      if (seg >= 1 && seg <= 1800) descansoSeg = seg;
+    const doCronometro =
+      typeof descansoCronometro === "number" && Number.isFinite(descansoCronometro)
+        ? Math.round(descansoCronometro)
+        : null;
+    if (doCronometro !== null && doCronometro >= 1 && doCronometro <= 1800) {
+      descansoSeg = doCronometro;
+    } else {
+      const { data: outras } = await supabase
+        .from("exercise_logs")
+        .select("created_at, data")
+        .eq("training_plan_id", trainingPlanId)
+        .eq("session_key", sessionKey)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const ultima = outras?.[0];
+      if (ultima && ultima.data === data) {
+        const seg = Math.round((agoraMs - new Date(ultima.created_at).getTime()) / 1000);
+        if (seg >= 1 && seg <= 1800) descansoSeg = seg;
+      }
     }
   }
 

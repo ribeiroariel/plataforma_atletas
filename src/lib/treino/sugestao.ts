@@ -1,9 +1,10 @@
-import { estimar1RM } from "./rm";
+import { estimar1RM, percentualParaReps } from "./rm";
 
 // Carga sugerida para o próximo treino de um exercício.
 //
 // A conta, em ordem:
-// 1. 1RM estimado: a melhor série (carga × repetições, fórmula de Epley) dos
+// 1. 1RM estimado: a melhor série (carga × repetições; Brzycki até 10 reps,
+//    Mayhew de 11 a 20 ou a equação própria do exercício — ver rm.ts) dos
 //    dois treinos mais recentes desse exercício, somando às repetições a
 //    reserva (RIR) prescrita. Recente, e não o recorde de sempre: o recorde
 //    pode ser de meses atrás.
@@ -111,8 +112,8 @@ export function sugerirCarga({
   const rms = comCarga
     .slice(-2)
     .flatMap((e) => e.series)
-    .filter((s) => s.reps && s.reps <= 15)
-    .map((s) => estimar1RM(s.kg, (s.reps ?? 0) + reserva));
+    .filter((s) => s.reps && s.reps <= 20)
+    .map((s) => estimar1RM(s.kg, (s.reps ?? 0) + reserva, rotulo));
   const rm = rms.length ? Math.max(...rms) : null;
 
   const pctPlanilha = percentualPrescrito(detalhe);
@@ -127,7 +128,7 @@ export function sugerirCarga({
     base = "rm";
     // Percentual da planilha já é a intenção do treinador pra semana: não
     // leva progressão nem desconto por cima.
-    percentual = pctPlanilha ?? 1 / (1 + (reps! + reserva) / 30);
+    percentual = pctPlanilha ?? percentualParaReps(reps! + reserva, rotulo);
     ajuste = pctPlanilha ? 0 : leve ? SEMANA_LEVE : PROGRESSAO;
     topo = rm * percentual * (1 + ajuste);
   } else {
@@ -146,6 +147,59 @@ export function sugerirCarga({
   const porSerie = ultima.series.map((s) => arredondar(s.kg * fator, passo));
 
   return { porSerie, topo, base, rm, percentual, ajuste, leve, ultimaTopo };
+}
+
+// Carga escrita na planilha ("4x6 | 60 kg", "carga: 42,5kg"). Ignora "kg/lado"
+// só quando vier sem número antes.
+export function cargaPrescrita(detalhe?: string): number | null {
+  if (!detalhe) return null;
+  const m = detalhe.match(/(\d+(?:[.,]\d+)?)\s*kg\b/i);
+  if (!m) return null;
+  const kg = Number(m[1].replace(",", "."));
+  return kg > 0 && kg < 1000 ? kg : null;
+}
+
+export type AvaliacaoCarga = {
+  kg: number;
+  // Fração do 1RM estimado que essa carga representa (0–1).
+  percentualReal: number;
+  // Fração esperada para as repetições prescritas (+ RIR), se der pra saber.
+  percentualEsperado: number | null;
+  // Diferença em pontos percentuais (real − esperado). Positivo = acima.
+  diferenca: number | null;
+};
+
+// Quando a planilha já diz a carga, compara com o 1RM estimado do atleta: que
+// % do 1RM ela é, e se está acima ou abaixo do esperado pras repetições.
+export function avaliarCargaPrescrita({
+  recentes,
+  rotulo,
+  detalhe,
+}: {
+  recentes: EntradaRecente[];
+  rotulo: string;
+  detalhe?: string;
+}): AvaliacaoCarga | null {
+  const kg = cargaPrescrita(detalhe);
+  if (kg === null) return null;
+  const reserva = reservaPrescrita(detalhe);
+  const rms = recentes
+    .filter((e) => e.series.some((s) => s.kg > 0))
+    .slice(-2)
+    .flatMap((e) => e.series)
+    .filter((s) => s.reps && s.reps <= 20)
+    .map((s) => estimar1RM(s.kg, (s.reps ?? 0) + reserva, rotulo));
+  if (rms.length === 0) return null;
+  const rm = Math.max(...rms);
+  const percentualReal = kg / rm;
+  const reps = repsAlvo(detalhe);
+  const percentualEsperado = percentualPrescrito(detalhe) ?? (reps ? percentualParaReps(reps + reserva, rotulo) : null);
+  return {
+    kg,
+    percentualReal,
+    percentualEsperado,
+    diferenca: percentualEsperado !== null ? (percentualReal - percentualEsperado) * 100 : null,
+  };
 }
 
 // Semana leve: pelo nome da semana/sessão na planilha ("deload", "semana

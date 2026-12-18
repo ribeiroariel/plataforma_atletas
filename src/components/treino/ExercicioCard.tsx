@@ -27,7 +27,7 @@ import {
 import { descreverAnilhas, estimar1RM, montarBarra } from "@/lib/treino/rm";
 import { BarraAnilhas } from "@/components/ferramentas/BarraAnilhas";
 import { formatarMinutos, formatarTempo } from "@/lib/tempo";
-import { repsAlvo, sugerirCarga, type EntradaRecente } from "@/lib/treino/sugestao";
+import { avaliarCargaPrescrita, repsAlvo, sugerirCarga, type EntradaRecente } from "@/lib/treino/sugestao";
 
 type Status = "idle" | "salvando" | "salvo" | "erro";
 
@@ -61,10 +61,6 @@ function kgTexto(kg: number): string {
   return String(Math.round(kg * 100) / 100).replace(".", ",");
 }
 
-function ehTiroUsado(opcao: OpcaoMetrica): boolean {
-  return opcao === "tempo_seg";
-}
-
 function repsDoTexto(texto: string | undefined): number | null {
   const n = Number((texto ?? "").trim());
   return Number.isInteger(n) && n >= 1 && n <= 200 ? n : null;
@@ -89,6 +85,8 @@ export function ExercicioCard({
   hrefHistorico,
   onRegistro,
   onSerieFeita,
+  obterDescanso,
+  onComecarSerie,
 }: {
   planoId: string;
   sessionKey: string;
@@ -113,6 +111,11 @@ export function ExercicioCard({
   // Série gravada pela primeira vez: abre o cronômetro de intervalo com o
   // descanso da planilha como referência.
   onSerieFeita: (descansoSeg: number, titulo: string) => void;
+  // Descanso medido pelo cronômetro (segundos) pra gravar junto com a série
+  // nova. Quem chama "consome" o valor.
+  obterDescanso?: () => number | null;
+  // O atleta começou uma série/tiro (cronômetro do tiro): encerra o descanso.
+  onComecarSerie?: () => void;
 }) {
   const sugestao = useMemo(() => sugerirMetricas(unidade.rotulo, unidade.detalhe), [unidade]);
 
@@ -162,6 +165,16 @@ export function ExercicioCard({
   const [verAnilhas, setVerAnilhas] = useState(false);
   const [barra, setBarra] = useState(20);
   const [crono, setCrono] = useState<{ serie: number; inicio: number; agora: number } | null>(null);
+  // Tiros cronometrados aqui: ao parar o cronômetro, a pausa começa sozinha.
+  // Tiro digitado à mão não abre a pausa (tem o botão "Iniciar pausa").
+  const cronometrados = useRef<Set<number>>(new Set());
+  // Exercício que já chega completo abre recolhido: menos rolagem até o que
+  // falta (ex.: os tiros depois da academia).
+  const [recolhido, setRecolhido] = useState(() => {
+    const n = Object.keys(salvos).map(Number).filter((x) => x > 0).length;
+    const esperado = Math.max(1, detectarNumeroSeries(unidade.detalhe || unidade.rotulo));
+    return !geral && n > 0 && n >= esperado;
+  });
 
   // Exercício ambíguo (aquecimento, educativo...) começa recolhido pra não
   // poluir a tela; os de carga ou tiro, e os que já têm registro, abertos.
@@ -195,6 +208,16 @@ export function ExercicioCard({
     [recentes, unidade, leve],
   );
 
+  // Carga escrita na planilha: que % do 1RM estimado ela é, e se fica acima
+  // ou abaixo do esperado pras repetições prescritas.
+  const avaliacaoCarga = useMemo(
+    () =>
+      recentes && recentes.length > 0
+        ? avaliarCargaPrescrita({ recentes, rotulo: unidade.rotulo, detalhe: unidade.detalhe })
+        : null,
+    [recentes, unidade],
+  );
+
   // Tiros descansam mais por padrão (3 min) quando a planilha não diz.
   const descanso = detectarDescanso(unidade.detalhe || unidade.rotulo) ?? (ehTiro ? 180 : DESCANSO_PADRAO);
   const distancia = distanciaDoTiro(`${unidade.rotulo} ${unidade.detalhe ?? ""}`);
@@ -219,7 +242,7 @@ export function ExercicioCard({
 
   const melhor1RM = Object.values(salvos)
     .filter((r) => r.metrica === "kg" && r.reps)
-    .reduce((max, r) => Math.max(max, estimar1RM(r.valor, r.reps ?? 0)), 0);
+    .reduce((max, r) => Math.max(max, estimar1RM(r.valor, r.reps ?? 0, unidade.rotulo)), 0);
   const cargasMontaveis = series
     .map((s) => ({ serie: s, kg: numero(textos[s] ?? "") }))
     .filter((c): c is { serie: number; kg: number } => c.kg !== null && c.kg > 0);
@@ -262,6 +285,9 @@ export function ExercicioCard({
     const repsParaServidor =
       opcaoUsada !== "kg" ? undefined : nReps !== null ? nReps : salvos[serie]?.reps ? null : undefined;
 
+    // Descanso medido só vale na primeira gravação da série.
+    const descansoMedido = !salvos[serie] && !ultimoSalvo.current[serie] ? (obterDescanso?.() ?? null) : null;
+
     const r = await registrarExercicio(
       planoId,
       sessionKey,
@@ -271,6 +297,7 @@ export function ExercicioCard({
       paraServidor,
       data,
       repsParaServidor,
+      descansoMedido,
     );
 
     if ("erro" in r) {
@@ -301,8 +328,11 @@ export function ExercicioCard({
         ...(intervalo ? { descanso: intervalo } : {}),
       });
     }
-    if ((opcaoUsada === "kg" || opcaoUsada === "corporal" || opcaoUsada === "tempo_seg") && !jaExistia) {
-      onSerieFeita(descanso, `${unidade.rotulo} · ${ehTiroUsado(opcaoUsada) ? "T" : "S"}${serie} gravada`);
+    const cronometrado = cronometrados.current.delete(serie);
+    if ((opcaoUsada === "kg" || opcaoUsada === "corporal") && !jaExistia) {
+      onSerieFeita(descanso, `${unidade.rotulo} · S${serie} gravada`);
+    } else if (opcaoUsada === "tempo_seg" && !jaExistia && cronometrado) {
+      onSerieFeita(descanso, `${unidade.rotulo} · T${serie} gravado · pausa`);
     }
   }
 
@@ -414,11 +444,13 @@ export function ExercicioCard({
     if (!crono) {
       const agora = agoraMs();
       setCrono({ serie, inicio: agora, agora });
+      onComecarSerie?.();
       return;
     }
     if (crono.serie !== serie) return;
     const segundos = (agoraMs() - crono.inicio) / 1000;
     setCrono(null);
+    cronometrados.current.add(serie);
     const texto = formatarTempo(Math.round(segundos * 100) / 100, 2);
     setTextos((t) => ({ ...t, [serie]: texto }));
     void salvar(serie, texto);
@@ -448,9 +480,41 @@ export function ExercicioCard({
     );
   }
 
+  if (recolhido && completo) {
+    return (
+      <li
+        id={`ex-${sessionKey}-${unidade.itemIndex}`}
+        className="flex scroll-mt-32 items-center gap-3 rounded-xl border border-ok/40 bg-white py-2 pr-2 pl-4"
+      >
+        <span
+          aria-hidden
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ok text-[11px] font-bold text-white"
+        >
+          ✓
+        </span>
+        <span className="min-w-0 flex-1 text-sm leading-snug break-words text-ink">
+          {unidade.rotulo}
+          <span className="tabular-data text-cinza">
+            {" · "}
+            {feitas}/{series.length} {porSerie ? (ehTiro ? "tiros" : "séries") : "registrado"}
+            {melhor1RM > 0 ? ` · 1RM ~${formatarNumero(melhor1RM)} kg` : ""}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setRecolhido(false)}
+          className="min-h-[44px] shrink-0 rounded-full px-3 text-xs font-semibold text-cinza transition-colors hover:bg-ash/60 hover:text-ink"
+        >
+          Abrir
+        </button>
+      </li>
+    );
+  }
+
   return (
     <li
-      className={`relative overflow-hidden rounded-2xl border bg-white transition-colors ${
+      id={`ex-${sessionKey}-${unidade.itemIndex}`}
+      className={`relative scroll-mt-32 overflow-hidden rounded-2xl border bg-white transition-colors ${
         completo ? "border-ok/40" : "border-ash"
       }`}
     >
@@ -573,6 +637,33 @@ export function ExercicioCard({
               {" · já está nos campos: toque no ✓ pra usar"}
             </p>
           </div>
+        )}
+
+        {ehCarga && avaliacaoCarga && (
+          <p
+            className={`rounded-xl px-3 py-2 text-xs ring-1 ${
+              avaliacaoCarga.diferenca === null || Math.abs(avaliacaoCarga.diferenca) < 3
+                ? "bg-white text-ink ring-ash"
+                : avaliacaoCarga.diferenca > 0
+                  ? "bg-erro/10 text-ink ring-erro/30"
+                  : "bg-sinal/25 text-ink ring-sinal/50"
+            }`}
+          >
+            <span className="rotulo mr-2 text-[10px] text-ink/60">Carga da planilha</span>
+            <span className="tabular-data">
+              {kgTexto(avaliacaoCarga.kg)} kg = {Math.round(avaliacaoCarga.percentualReal * 100)}% do seu 1RM estimado
+            </span>
+            {avaliacaoCarga.diferenca !== null && avaliacaoCarga.percentualEsperado !== null && (
+              <span>
+                {" · "}
+                {Math.abs(avaliacaoCarga.diferenca) < 3
+                  ? `dentro do esperado (~${Math.round(avaliacaoCarga.percentualEsperado * 100)}%)`
+                  : `${Math.round(Math.abs(avaliacaoCarga.diferenca))} pontos ${
+                      avaliacaoCarga.diferenca > 0 ? "acima" : "abaixo"
+                    } do esperado (~${Math.round(avaliacaoCarga.percentualEsperado * 100)}% para ${repsPrescritas || "as reps"} reps)`}
+              </span>
+            )}
+          </p>
         )}
 
         {ehCorporal && repsAnteriores.length > 0 && feitas === 0 && (
@@ -850,6 +941,24 @@ export function ExercicioCard({
                   className="py-1 text-xs font-semibold text-ink underline-offset-4 hover:underline"
                 >
                   + {nomeSerie}
+                </button>
+              )}
+              {ehTiro && feitas > 0 && !completo && !crono && (
+                <button
+                  type="button"
+                  onClick={() => onSerieFeita(descanso, `${unidade.rotulo} · pausa entre tiros`)}
+                  className="py-1 text-xs font-semibold text-tartan-escuro underline-offset-4 hover:underline"
+                >
+                  Iniciar pausa
+                </button>
+              )}
+              {completo && !geral && (
+                <button
+                  type="button"
+                  onClick={() => setRecolhido(true)}
+                  className="py-1 text-xs font-medium text-cinza underline-offset-4 hover:underline"
+                >
+                  Recolher
                 </button>
               )}
               {numeroSeries > 1 && (
