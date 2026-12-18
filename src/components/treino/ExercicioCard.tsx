@@ -492,12 +492,13 @@ export function ExercicioCard({
         >
           ✓
         </span>
-        <span className="min-w-0 flex-1 text-sm leading-snug break-words text-ink">
-          {unidade.rotulo}
-          <span className="tabular-data text-cinza">
-            {" · "}
-            {feitas}/{series.length} {porSerie ? (ehTiro ? "tiros" : "séries") : "registrado"}
-            {melhor1RM > 0 ? ` · 1RM ~${formatarNumero(melhor1RM)} kg` : ""}
+        <span className="flex min-w-0 flex-1 flex-col text-sm leading-snug break-words text-ink">
+          <span className="font-semibold">{unidade.rotulo}</span>
+          <span className="tabular-data flex flex-wrap gap-x-3 text-xs text-cinza">
+            <span>
+              {feitas}/{series.length} {porSerie ? (ehTiro ? "tiros" : "séries") : "registrado"}
+            </span>
+            {melhor1RM > 0 && <span>1RM estimado {formatarNumero(melhor1RM)} kg</span>}
           </span>
         </span>
         <button
@@ -956,8 +957,11 @@ export function ExercicioCard({
                 <button
                   type="button"
                   onClick={() => setRecolhido(true)}
-                  className="py-1 text-xs font-medium text-cinza underline-offset-4 hover:underline"
+                  className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-ok px-4 text-xs font-bold text-white transition-colors hover:bg-ok/85"
                 >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+                    <path d="M6 15l6-6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                   Recolher
                 </button>
               )}
