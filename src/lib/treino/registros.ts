@@ -5,7 +5,17 @@ export type { Metrica };
 // reps: repetições daquela série (só existe pra carga, e só se o atleta informou).
 // descanso: intervalo real antes daquela série, em segundos (tempo entre gravar
 // a série anterior do mesmo exercício e esta).
-export type RegistroExercicio = { metrica: Metrica; valor: number; data: string; reps?: number; descanso?: number };
+// esforco: percepção de esforço da série (1 a 10), se o atleta marcou.
+// criado: quando foi gravado pela primeira vez (dá a ordem em que o treino foi feito).
+export type RegistroExercicio = {
+  metrica: Metrica;
+  valor: number;
+  data: string;
+  reps?: number;
+  descanso?: number;
+  esforco?: number;
+  criado?: string;
+};
 
 // Recorde de carga de um exercício, com o que dá pra saber "qual era o
 // recorde antes desta sessão": a sessão onde ele foi feito e o maior valor

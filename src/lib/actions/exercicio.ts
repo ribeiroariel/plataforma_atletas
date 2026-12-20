@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { getAthleteId } from "@/lib/supabase/athlete";
+import { segundosParaGravar } from "@/lib/treino/descanso";
 import { paceParaMinutos, numero } from "./valores";
 
 type Resultado = { ok: true } | { erro: string };
@@ -104,6 +105,9 @@ export async function registrarExercicio(
   reps?: number | null,
   // Descanso medido pelo cronômetro do site (segundos), quando o atleta usou.
   descansoCronometro?: number | null,
+  // Intervalo digitado pelo atleta (treino registrado depois): vale sempre,
+  // mesmo corrigindo. null = não teve como medir; não tenta calcular.
+  descansoDigitado?: number | null,
 ): Promise<{ ok: true; descanso?: number } | { erro: string }> {
   if (!trainingPlanId) return { erro: "Treino inválido." };
   if (!sessionKey || sessionKey.length > 60) return { erro: "Sessão inválida." };
@@ -154,11 +158,11 @@ export async function registrarExercicio(
   // Mais de 30 min, ou outro dia, não é descanso: fica sem.
   const agoraMs = Date.now();
   let descansoSeg: number | null = null;
-  if (!anterior) {
+  if (descansoDigitado !== undefined) {
+    if (descansoDigitado !== null && descansoDigitado >= 1 && descansoDigitado <= 1800) descansoSeg = descansoDigitado;
+  } else if (!anterior) {
     const doCronometro =
-      typeof descansoCronometro === "number" && Number.isFinite(descansoCronometro)
-        ? Math.round(descansoCronometro)
-        : null;
+      typeof descansoCronometro === "number" && Number.isFinite(descansoCronometro) ? descansoCronometro : null;
     if (doCronometro !== null && doCronometro >= 1 && doCronometro <= 1800) {
       descansoSeg = doCronometro;
     } else {
@@ -171,7 +175,7 @@ export async function registrarExercicio(
         .limit(1);
       const ultima = outras?.[0];
       if (ultima && ultima.data === data) {
-        const seg = Math.round((agoraMs - new Date(ultima.created_at).getTime()) / 1000);
+        const seg = segundosParaGravar(agoraMs - new Date(ultima.created_at).getTime());
         if (seg >= 1 && seg <= 1800) descansoSeg = seg;
       }
     }
@@ -203,6 +207,11 @@ export async function registrarExercicio(
   // A coluna "descanso_seg" só existe depois da migração de 16/12/2026. Se
   // ainda não rodou, grava a série mesmo assim, sem o intervalo.
   let gravouDescanso = comDescanso;
+  // Até a migração de 20/12/2026 a coluna é inteira: grava sem os centésimos.
+  if (error && comDescanso && error.code === "22P02") {
+    descansoSeg = Math.round(descansoSeg!);
+    ({ error } = await supabase.from("exercise_logs").upsert({ ...completa, descanso_seg: descansoSeg }, conflito));
+  }
   if (error && comDescanso && /descanso_seg/i.test(error.message ?? "")) {
     gravouDescanso = false;
     ({ error } = await supabase.from("exercise_logs").upsert(comReps ? { ...linha, reps } : linha, conflito));

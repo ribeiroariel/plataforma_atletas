@@ -5,6 +5,8 @@ import type { PontoExercicio } from "@/components/evolucao/GraficoExercicio";
 import { gruposDaSemana, gruposDosBlocos, type GrupoTela, type SessaoTela } from "./montarSessoes";
 import { buscarFeedbackDoPlano, buscarRegistrosDoPlano, type FeedbackSessao } from "./logs";
 import { buscarHistorico, buscarHistoricoTiros } from "./historico";
+import { buscarDetalhesDoPlano, type DetalhesMapa } from "./detalhes";
+import { comTrocas, naOrdemFeita } from "./ordem";
 import { estimar1RM } from "./rm";
 import {
   distanciaDoTiro,
@@ -41,6 +43,7 @@ export type SessaoRelatorio = {
   concluida: boolean;
   feedback?: FeedbackSessao;
   horario?: Horario;
+  detalhes: DetalhesMapa;
 };
 
 export type GraficoCarga = { nome: string; pontos: PontoExercicio[] };
@@ -157,7 +160,7 @@ export async function montarRelatorio(
     .maybeSingle();
   if (!plano) return null;
 
-  const [{ data: atleta }, { data: arquivo }, registros, feedbacks, { data: conclusoes }, { data: marcas }, historico, historicoTiros] =
+  const [{ data: atleta }, { data: arquivo }, registros, feedbacks, { data: conclusoes }, { data: marcas }, historico, historicoTiros, detalhes] =
     await Promise.all([
       supabase.from("athletes").select("id, nome, user_id").eq("id", plano.athlete_id).maybeSingle(),
       supabase.storage.from("training-plans").download(plano.arquivo_url),
@@ -167,6 +170,7 @@ export async function montarRelatorio(
       supabase.from("exercise_logs").select("session_key, created_at, updated_at").eq("training_plan_id", plano.id),
       buscarHistorico(supabase, plano.athlete_id),
       buscarHistoricoTiros(supabase, plano.athlete_id),
+      buscarDetalhesDoPlano(supabase, plano.id),
     ]);
   if (!atleta) return null;
 
@@ -220,8 +224,13 @@ export async function montarRelatorio(
   // plano não entram.
   const sessoes: SessaoRelatorio[] = [];
   grupos.forEach((g, gi) => {
-    for (const sessao of g.sessoes) {
-      if (sessao.antesDoInicio) continue;
+    for (const daPlanilha of g.sessoes) {
+      if (daPlanilha.antesDoInicio) continue;
+      // Como na tela: exercícios trocados e na ordem em que foram feitos.
+      const sessao = {
+        ...daPlanilha,
+        roteiro: naOrdemFeita(comTrocas(daPlanilha.roteiro, daPlanilha.chave, detalhes), daPlanilha.chave, registros),
+      };
       if (tipo === "semana" && (!sessao.data || sessao.data < periodo.de || sessao.data > periodo.ate)) continue;
       const daSessao = registrosDaSessao(registros, sessao.chave);
       const data = sessao.data ?? daSessao.map((r) => r.data).sort()[0];
@@ -231,6 +240,7 @@ export async function montarRelatorio(
         data,
         concluida: concluidas.has(sessao.chave),
         feedback: feedbacks[sessao.chave],
+        detalhes,
         horario:
           feedbacks[sessao.chave]?.horaInicio && feedbacks[sessao.chave]?.horaFim
             ? { inicio: feedbacks[sessao.chave].horaInicio!, fim: feedbacks[sessao.chave].horaFim! }

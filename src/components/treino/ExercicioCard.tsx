@@ -6,6 +6,9 @@ import { registrarExercicio, removerExercicio } from "@/lib/actions/exercicio";
 import { numero, paceParaMinutos } from "@/lib/actions/valores";
 import type { UnidadeRegistravel } from "@/lib/planilha/parseTreino";
 import {
+  duracaoPrescrita,
+  ehContinuo,
+  ehIsometria,
   metricaServidorParaOpcao,
   opcaoParaMetricaServidor,
   sugerirMetricas,
@@ -20,14 +23,27 @@ import {
   novoRecorde,
   rotuloOpcao,
   textoDoRegistro,
+  textoValorRegistro,
   unidadeOpcao,
   valorParaServidor,
   type RegistroExercicio,
 } from "@/lib/treino/registros";
+import { salvarEsforcoSerie } from "@/lib/actions/detalhes";
+import { idDoExercicio } from "@/lib/treino/ativo";
+import { ROTULO_EQUIPAMENTO, identificarExercicio, type Equipamento } from "@/lib/treino/catalogo";
+import { mostrador, segundosParaGravar } from "@/lib/treino/descanso";
+import type { DetalheExercicio } from "@/lib/treino/detalhes";
+import { gravarGuardado, useGuardado } from "@/lib/treino/guardado";
 import { descreverAnilhas, estimar1RM, montarBarra } from "@/lib/treino/rm";
 import { BarraAnilhas } from "@/components/ferramentas/BarraAnilhas";
 import { formatarMinutos, formatarTempo } from "@/lib/tempo";
 import { avaliarCargaPrescrita, repsAlvo, sugerirCarga, type EntradaRecente } from "@/lib/treino/sugestao";
+import { CampoContinuo } from "./CampoContinuo";
+import { CronometroFormato } from "./CronometroFormato";
+import { formatoDoTexto } from "@/lib/treino/formatos";
+import { Aquecimento, EsforcoSerie, MotivoAjuste, Observacao, TrocarExercicio } from "./PaineisExercicio";
+import { ProgressoDaCarga } from "./ProgressoDaCarga";
+import { TirosPorFora } from "./TirosPorFora";
 
 type Status = "idle" | "salvando" | "salvo" | "erro";
 
@@ -56,6 +72,17 @@ function Relogio({ className = "" }: { className?: string }) {
 function agoraMs(): number {
   return Date.now();
 }
+
+// Cronômetro aberto num tiro, prancha ou corrida: guardado no aparelho, pra
+// trocar de aba ou bloquear a tela sem perder a contagem.
+type CronoAberto = { serie: number; inicio: number };
+function arrumarCrono(v: unknown): CronoAberto | null {
+  const c = v as CronoAberto | null;
+  return c && typeof c.inicio === "number" && Date.now() - c.inicio < 4 * 3_600_000 ? { serie: c.serie, inicio: c.inicio } : null;
+}
+
+const BOTAO_ACAO =
+  "flex min-h-[44px] items-center rounded-full bg-white px-4 text-xs font-semibold text-ink ring-1 ring-ash transition-colors hover:bg-ash/50";
 
 function kgTexto(kg: number): string {
   return String(Math.round(kg * 100) / 100).replace(".", ",");
@@ -87,6 +114,11 @@ export function ExercicioCard({
   onSerieFeita,
   obterDescanso,
   onComecarSerie,
+  anotacao,
+  onAnotacao,
+  depois = false,
+  modoTiros,
+  onModoTiros,
 }: {
   planoId: string;
   sessionKey: string;
@@ -110,12 +142,22 @@ export function ExercicioCard({
   onRegistro: (serie: number, registro: RegistroExercicio | null) => void;
   // Série gravada pela primeira vez: abre o cronômetro de intervalo com o
   // descanso da planilha como referência.
-  onSerieFeita: (descansoSeg: number, titulo: string) => void;
+  // ultima: era a última série do exercício (a pausa é entre exercícios).
+  onSerieFeita: (descansoSeg: number, titulo: string, ultima: boolean) => void;
   // Descanso medido pelo cronômetro (segundos) pra gravar junto com a série
   // nova. Quem chama "consome" o valor.
   obterDescanso?: () => number | null;
   // O atleta começou uma série/tiro (cronômetro do tiro): encerra o descanso.
   onComecarSerie?: () => void;
+  // Observação, troca, aquecimento e ajuste de séries. Sem isso (registro
+  // geral antigo), os botões não aparecem. Devolve um aviso, se houver.
+  anotacao?: DetalheExercicio;
+  onAnotacao?: (novo: DetalheExercicio) => Promise<string>;
+  // Treino registrado depois de feito: nada de pausa nem de intervalo medido.
+  depois?: boolean;
+  // Tiros cronometrados aqui ou por fora do app (undefined = ainda não disse).
+  modoTiros?: "app" | "fora";
+  onModoTiros?: (modo: "app" | "fora") => void;
 }) {
   const sugestao = useMemo(() => sugerirMetricas(unidade.rotulo, unidade.detalhe), [unidade]);
 
@@ -133,17 +175,26 @@ export function ExercicioCard({
   const ehCorporal = opcao === "corporal";
   const ehTiro = opcao === "tempo_seg";
   const ehTempo = ehTiro || opcao === "tempo_min";
+  // Prancha e afins usam o mesmo campo de tempo dos tiros, mas são séries.
+  const ehIso = ehTiro && ehIsometria(unidade.rotulo);
+  // Trote, caminhada, corrida: tempo e distância juntos.
+  const ehCorrida =
+    !geral &&
+    ehContinuo(unidade.rotulo, unidade.detalhe) &&
+    Object.values(salvos).every((r) => r.metrica === "tempo" || r.metrica === "distancia");
   // Carga, peso corporal e tiros são registrados um a um (série ou tiro).
   const porSerie = ehCarga || ehCorporal || ehTiro;
   // Botões − e + só fazem sentido pra carga e repetições.
   const comPassos = ehCarga || ehCorporal;
-  const nomeSerie = ehTiro ? "Tiro" : "Série";
+  const nomeSerie = ehTiro && !ehIso ? "Tiro" : "Série";
+  const letraSerie = ehTiro && !ehIso ? "T" : "S";
 
   const seriesSalvas = Object.keys(salvos).map(Number).filter((n) => n > 0);
+  const seriesDaPlanilha = Math.max(1, detectarNumeroSeries(unidade.detalhe || unidade.rotulo));
   const [numeroSeries, setNumeroSeries] = useState(() =>
-    Math.max(seriesSalvas.length ? Math.max(...seriesSalvas) : 0, detectarNumeroSeries(unidade.detalhe || unidade.rotulo), 1),
+    Math.max(seriesSalvas.length ? Math.max(...seriesSalvas) : 0, anotacao?.series ?? seriesDaPlanilha),
   );
-  const series = porSerie ? Array.from({ length: numeroSeries }, (_, i) => i + 1) : [1];
+  const series = porSerie && !ehCorrida ? Array.from({ length: numeroSeries }, (_, i) => i + 1) : [1];
 
   const [textos, setTextos] = useState<Record<number, string>>(() => {
     const inicial: Record<number, string> = {};
@@ -164,7 +215,15 @@ export function ExercicioCard({
   const [copiando, setCopiando] = useState(false);
   const [verAnilhas, setVerAnilhas] = useState(false);
   const [barra, setBarra] = useState(20);
-  const [crono, setCrono] = useState<{ serie: number; inicio: number; agora: number } | null>(null);
+  const chaveCrono = `crono:${planoId}:${sessionKey}:${unidade.itemIndex}`;
+  const crono = useGuardado<CronoAberto | null>(chaveCrono, null, arrumarCrono);
+  const [agora, setAgora] = useState(0);
+  const msCrono = crono ? Math.max(0, agora - crono.inicio) : 0;
+  const [painel, setPainel] = useState<"tirar" | "colocar" | "trocar" | "aquecimento" | "nota" | null>(null);
+  const [avisoAnotacao, setAvisoAnotacao] = useState("");
+  // Série recém-gravada: pergunta o esforço e mostra a progressão dela.
+  const [perguntandoEsforco, setPerguntandoEsforco] = useState<number | null>(null);
+  const [ultimaGravada, setUltimaGravada] = useState<number | null>(null);
   // Tiros cronometrados aqui: ao parar o cronômetro, a pausa começa sozinha.
   // Tiro digitado à mão não abre a pausa (tem o botão "Iniciar pausa").
   const cronometrados = useRef<Set<number>>(new Set());
@@ -172,13 +231,15 @@ export function ExercicioCard({
   // falta (ex.: os tiros depois da academia).
   const [recolhido, setRecolhido] = useState(() => {
     const n = Object.keys(salvos).map(Number).filter((x) => x > 0).length;
-    const esperado = Math.max(1, detectarNumeroSeries(unidade.detalhe || unidade.rotulo));
-    return !geral && n > 0 && n >= esperado;
+    if (ehCorrida) return n > 0;
+    return !geral && n > 0 && n >= (anotacao?.series ?? seriesDaPlanilha);
   });
 
   // Exercício ambíguo (aquecimento, educativo...) começa recolhido pra não
   // poluir a tela; os de carga ou tiro, e os que já têm registro, abertos.
-  const [aberto, setAberto] = useState(sugestao.opcoes.length <= 2 || seriesSalvas.length > 0 || geral);
+  const [aberto, setAberto] = useState(
+    seriesSalvas.length > 0 || geral || (!unidade.preparo && (sugestao.opcoes.length <= 3 || crono !== null)),
+  );
 
   const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const ultimoSalvo = useRef<Record<number, string>>(
@@ -196,9 +257,9 @@ export function ExercicioCard({
   // Cronômetro de tiro: enquanto roda, atualiza o mostrador.
   useEffect(() => {
     if (!crono) return;
-    const id = setInterval(() => setCrono((c) => (c ? { ...c, agora: Date.now() } : c)), 100);
+    const id = setInterval(() => setAgora(agoraMs()), 47);
     return () => clearInterval(id);
-  }, [crono?.inicio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [crono]);
 
   const sugestaoCarga = useMemo(
     () =>
@@ -219,7 +280,7 @@ export function ExercicioCard({
   );
 
   // Tiros descansam mais por padrão (3 min) quando a planilha não diz.
-  const descanso = detectarDescanso(unidade.detalhe || unidade.rotulo) ?? (ehTiro ? 180 : DESCANSO_PADRAO);
+  const descanso = detectarDescanso(unidade.detalhe || unidade.rotulo) ?? (ehTiro && !ehIso ? 180 : DESCANSO_PADRAO);
   const distancia = distanciaDoTiro(`${unidade.rotulo} ${unidade.detalhe ?? ""}`);
   const temposAnteriores = Object.entries(anterior ?? {})
     .filter(([, r]) => r.metrica === "tempo")
@@ -235,7 +296,7 @@ export function ExercicioCard({
     .filter(([, r]) => r.metrica === "kg")
     .sort(([a], [b]) => Number(a) - Number(b));
   const feitas = series.filter((s) => salvos[s]).length;
-  const completo = feitas === series.length;
+  const completo = ehCorrida ? seriesSalvas.length > 0 : feitas === series.length;
   // Recorde do dia: sai das séries salvas agora, então corrigir uma carga
   // digitada errada (71 em vez de 70) também tira o aviso.
   const recordeBatido = novoRecorde(salvos, recorde);
@@ -266,15 +327,22 @@ export function ExercicioCard({
     onRegistro(serie, null);
   }
 
-  async function salvar(serie: number, texto: string, opcaoUsada: OpcaoMetrica = opcao, repsTexto = reps[serie] ?? "") {
+  // Devolve o erro, se não salvou. intervaloDigitado: só nos tiros por fora.
+  async function salvar(
+    serie: number,
+    texto: string,
+    opcaoUsada: OpcaoMetrica = opcao,
+    repsTexto = reps[serie] ?? "",
+    intervaloDigitado?: number | null,
+  ): Promise<string | null> {
     clearTimeout(timers.current[serie]);
     const bruto = texto.trim();
     if (!bruto) {
       if (salvos[serie]) await remover(serie);
-      return;
+      return null;
     }
     const assinatura = `${opcaoUsada}|${bruto}|${repsTexto.trim()}`;
-    if (ultimoSalvo.current[serie] === assinatura) return;
+    if (ultimoSalvo.current[serie] === assinatura && !intervaloDigitado) return null;
 
     setErro("");
     marcar(serie, "salvando");
@@ -286,7 +354,11 @@ export function ExercicioCard({
       opcaoUsada !== "kg" ? undefined : nReps !== null ? nReps : salvos[serie]?.reps ? null : undefined;
 
     // Descanso medido só vale na primeira gravação da série.
-    const descansoMedido = !salvos[serie] && !ultimoSalvo.current[serie] ? (obterDescanso?.() ?? null) : null;
+    const descansoMedido =
+      !depois && !salvos[serie] && !ultimoSalvo.current[serie] ? (obterDescanso?.() ?? null) : null;
+    // Registro feito depois do treino, ou de uma atividade longa (mobilidade):
+    // o tempo desde o último registro não é intervalo.
+    const intervalo = intervaloDigitado !== undefined ? intervaloDigitado : depois || opcaoUsada === "tempo_min" ? null : undefined;
 
     const r = await registrarExercicio(
       planoId,
@@ -298,12 +370,13 @@ export function ExercicioCard({
       data,
       repsParaServidor,
       descansoMedido,
+      intervalo,
     );
 
     if ("erro" in r) {
       marcar(serie, "erro");
       setErro(r.erro);
-      return;
+      return r.erro;
     }
 
     const jaExistia = !!salvos[serie];
@@ -315,12 +388,23 @@ export function ExercicioCard({
       ultimoSalvo.current[serie] = `${opcaoUsada}|${padrao}|${repsTexto.trim()}`;
       setTextos((t) => (t[serie] === texto ? { ...t, [serie]: padrao } : t));
     }
+    // "80,0" e "80.00" viram "80".
+    if ((metrica === "kg" || metrica === "distancia") && valor !== null) {
+      const enxuto = kgTexto(valor);
+      ultimoSalvo.current[serie] = `${opcaoUsada}|${enxuto}|${repsTexto.trim()}`;
+      setTextos((t) => (t[serie] === texto ? { ...t, [serie]: enxuto } : t));
+    }
     marcar(serie, "salvo");
+    setUltimaGravada(serie);
+    if (!jaExistia && !depois && (metrica === "kg" || metrica === "corporal" || opcaoUsada === "tempo_seg")) {
+      setPerguntandoEsforco(serie);
+    }
     if (valor !== null) {
       // O intervalo é do momento em que a série foi gravada pela 1ª vez:
       // corrigir a carga depois mantém o que já estava.
       const intervalo = r.descanso ?? salvos[serie]?.descanso;
       onRegistro(serie, {
+        ...(salvos[serie]?.esforco ? { esforco: salvos[serie].esforco } : {}),
         metrica,
         valor,
         data,
@@ -329,11 +413,14 @@ export function ExercicioCard({
       });
     }
     const cronometrado = cronometrados.current.delete(serie);
-    if ((opcaoUsada === "kg" || opcaoUsada === "corporal") && !jaExistia) {
-      onSerieFeita(descanso, `${unidade.rotulo} · S${serie} gravada`);
-    } else if (opcaoUsada === "tempo_seg" && !jaExistia && cronometrado) {
-      onSerieFeita(descanso, `${unidade.rotulo} · T${serie} gravado · pausa`);
+    // Tiro digitado à mão não abre a pausa (não dá pra saber quando acabou).
+    const abrePausa =
+      opcaoUsada === "kg" || opcaoUsada === "corporal" || (opcaoUsada === "tempo_seg" && (cronometrado || ehIso));
+    if (!jaExistia && !depois && abrePausa) {
+      const ultima = series.every((s) => s === serie || !!salvos[s] || !!ultimoSalvo.current[s]);
+      onSerieFeita(descanso, ultima ? "Pausa entre exercícios" : `Descanso, ${unidade.rotulo}`, ultima);
     }
+    return null;
   }
 
   // Salva sozinho ~1s depois da última tecla: fechar o app no meio do treino
@@ -357,6 +444,20 @@ export function ExercicioCard({
   // Sugestão de carga pra série ainda vazia: a da semana passada ou, na
   // falta, a da série de cima.
   function sugestaoDaSerie(serie: number): string {
+    const base = sugestaoBase(serie);
+    if (!ehCarga) return base;
+    // Já fez uma série mais pesada hoje: as próximas acompanham.
+    const feitasAntes = series.filter((s) => s < serie).map((s) => numero(textos[s]?.trim() || "0") ?? 0);
+    const maior = Math.max(0, ...feitasAntes);
+    return maior > (numero(base || "0") ?? 0) ? kgTexto(maior) : base;
+  }
+
+  function sugestaoBase(serie: number): string {
+    // Prancha e mobilidade: o tempo que a planilha pede.
+    if (ehIso || opcao === "tempo_min") {
+      const seg = duracaoPrescrita(unidade.detalhe || unidade.rotulo);
+      return seg ? formatarTempo(seg) : "";
+    }
     if (ehCorporal) {
       // Peso corporal: uma repetição a mais que na semana passada (ou ~20%
       // a menos numa semana leve).
@@ -419,15 +520,61 @@ export function ExercicioCard({
     setCopiando(false);
   }
 
-  async function tirarUltimaSerie() {
-    const ultima = numeroSeries;
-    if (salvos[ultima]) await remover(ultima);
-    setNumeroSeries((n) => Math.max(1, n - 1));
+  async function anotar(muda: Partial<DetalheExercicio>) {
+    if (!anotacao || !onAnotacao) return;
+    setAvisoAnotacao(await onAnotacao({ ...anotacao, ...muda }));
+  }
+
+  // Tirar ou colocar série, sempre com o motivo.
+  async function ajustarSeries(acao: "tirar" | "colocar", motivo: string) {
+    setPainel(null);
+    const novo = acao === "tirar" ? Math.max(1, numeroSeries - 1) : Math.min(20, numeroSeries + 1);
+    if (acao === "tirar" && salvos[numeroSeries]) await remover(numeroSeries);
+    setNumeroSeries(novo);
+    await anotar({
+      series: novo === seriesDaPlanilha ? null : novo,
+      ajustes: [
+        ...(anotacao?.ajustes ?? []),
+        { acao, serie: acao === "tirar" ? numeroSeries : novo, motivo, em: new Date().toISOString() },
+      ],
+    });
+  }
+
+  async function marcarEsforco(serie: number, valor: number | null) {
+    setPerguntandoEsforco(null);
+    const r = await salvarEsforcoSerie(planoId, sessionKey, unidade.itemIndex, serie, valor);
+    if ("erro" in r) {
+      setErro(r.erro);
+      return;
+    }
+    const { esforco: _antes, ...resto } = salvos[serie];
+    void _antes;
+    onRegistro(serie, valor ? { ...resto, esforco: valor } : resto);
+  }
+
+  // Treino já feito: grava de uma vez as séries vazias com o que estava
+  // previsto (carga sugerida e repetições da planilha).
+  async function registrarComoPrevisto() {
+    setCopiando(true);
+    const repsPedidas = repsAlvo(unidade.detalhe || unidade.rotulo);
+    for (const serie of series) {
+      if (salvos[serie]) continue;
+      const texto = textos[serie]?.trim() || sugestaoDaSerie(serie);
+      if (!texto) {
+        setErro("Sem carga anterior pra usar: digite a primeira série.");
+        break;
+      }
+      const repsTexto = reps[serie]?.trim() || (ehCarga && repsPedidas ? String(repsPedidas) : "");
+      setTextos((t) => ({ ...t, [serie]: texto }));
+      if (ehCarga) setReps((r) => ({ ...r, [serie]: repsTexto }));
+      if (await salvar(serie, texto, opcao, repsTexto)) break;
+    }
+    setCopiando(false);
   }
 
   function trocarOpcao(nova: OpcaoMetrica) {
     setOpcao(nova);
-    setCrono(null);
+    gravarGuardado(chaveCrono, null);
     setTextos((atual) => {
       const convertido: Record<number, string> = {};
       for (const serie of Object.keys(atual)) {
@@ -440,21 +587,36 @@ export function ExercicioCard({
 
   // Cronômetro de tiro: um toque inicia, outro para e já grava o tempo
   // naquele tiro. Um tiro de cada vez.
-  function alternarCrono(serie: number) {
+  function cronometrar(serie: number): number | null {
     if (!crono) {
-      const agora = agoraMs();
-      setCrono({ serie, inicio: agora, agora });
+      const inicio = agoraMs();
+      setAgora(inicio);
+      gravarGuardado<CronoAberto>(chaveCrono, { serie, inicio });
       onComecarSerie?.();
-      return;
+      return null;
     }
-    if (crono.serie !== serie) return;
-    const segundos = (agoraMs() - crono.inicio) / 1000;
-    setCrono(null);
+    if (crono.serie !== serie) return null;
+    gravarGuardado(chaveCrono, null);
+    return Math.max(0.01, segundosParaGravar(agoraMs() - crono.inicio));
+  }
+
+  function alternarCrono(serie: number) {
+    const segundos = cronometrar(serie);
+    if (segundos === null) return;
     cronometrados.current.add(serie);
-    const texto = formatarTempo(Math.round(segundos * 100) / 100, 2);
+    const texto = formatarTempo(segundos, segundos < 600 ? 2 : 0);
     setTextos((t) => ({ ...t, [serie]: texto }));
     void salvar(serie, texto);
   }
+
+  const ehPista = ehTiro && !ehIso;
+  // Antes dos tiros: cronometra aqui ou marca por fora e registra depois?
+  const tiros = modoTiros ?? (depois ? "fora" : feitas > 0 || !onModoTiros ? "app" : undefined);
+  const equipamento: Equipamento | null =
+    unidade.original && anotacao?.substituto?.tipo && anotacao.substituto.tipo in ROTULO_EQUIPAMENTO
+      ? (anotacao.substituto.tipo as Equipamento)
+      : identificarExercicio(unidade.rotulo).equipamento;
+  const formato = formatoDoTexto(`${unidade.rotulo} ${unidade.detalhe ?? ""}`);
 
   const chips = detalhe
     .flatMap((linha) => linha.split(/\||,\s+/))
@@ -463,16 +625,18 @@ export function ExercicioCard({
 
   if (!aberto) {
     return (
-      <li className="flex items-center gap-3 rounded-xl border border-ash bg-white/60 py-2 pr-2 pl-4">
-        <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-cinza/50" />
+      <li
+        id={idDoExercicio(sessionKey, unidade.itemIndex)}
+        className="flex scroll-mt-32 items-center gap-3 rounded-xl border border-ash bg-white/60 py-2 pr-2 pl-4"
+      >
         <span className="min-w-0 flex-1 text-sm leading-snug break-words text-ink/85">
-          {unidade.rotulo}
-          {chips.length > 0 && <span className="text-cinza"> · {chips.join(" · ")}</span>}
+          <span className="font-semibold">{unidade.rotulo}</span>
+          {chips.length > 0 && <span className="text-cinza"> {chips.join(", ")}</span>}
         </span>
         <button
           type="button"
           onClick={() => setAberto(true)}
-          className="min-h-[40px] shrink-0 rounded-full px-3 text-xs font-semibold text-cinza transition-colors hover:bg-ash/60 hover:text-ink"
+          className="min-h-[48px] shrink-0 rounded-full bg-white px-4 text-xs font-semibold text-ink ring-1 ring-ash transition-colors hover:bg-ash/60"
         >
           Registrar
         </button>
@@ -483,7 +647,7 @@ export function ExercicioCard({
   if (recolhido && completo) {
     return (
       <li
-        id={`ex-${sessionKey}-${unidade.itemIndex}`}
+        id={idDoExercicio(sessionKey, unidade.itemIndex)}
         className="flex scroll-mt-32 items-center gap-3 rounded-xl border border-ok/40 bg-white py-2 pr-2 pl-4"
       >
         <span
@@ -496,7 +660,11 @@ export function ExercicioCard({
           <span className="font-semibold">{unidade.rotulo}</span>
           <span className="tabular-data flex flex-wrap gap-x-3 text-xs text-cinza">
             <span>
-              {feitas}/{series.length} {porSerie ? (ehTiro ? "tiros" : "séries") : "registrado"}
+              {ehCorrida
+                ? Object.values(salvos).map((r) => textoValorRegistro(r)).join(" em ").replace(/^(.*) em (.* km)$/, "$2 em $1")
+                : porSerie
+                  ? `${feitas}/${series.length} ${ehPista ? "tiros" : "séries"}`
+                  : Object.values(salvos).map((r) => textoValorRegistro(r)).join(", ")}
             </span>
             {melhor1RM > 0 && <span>1RM estimado {formatarNumero(melhor1RM)} kg</span>}
           </span>
@@ -514,7 +682,7 @@ export function ExercicioCard({
 
   return (
     <li
-      id={`ex-${sessionKey}-${unidade.itemIndex}`}
+      id={idDoExercicio(sessionKey, unidade.itemIndex)}
       className={`relative scroll-mt-32 overflow-hidden rounded-2xl border bg-white transition-colors ${
         completo ? "border-ok/40" : "border-ash"
       }`}
@@ -538,6 +706,12 @@ export function ExercicioCard({
               unidade.rotulo
             )}
           </h4>
+          {(equipamento || unidade.original) && (
+            <p className="mt-1 text-xs text-cinza">
+              {equipamento && <span className="font-semibold text-ink/75">{ROTULO_EQUIPAMENTO[equipamento]}</span>}
+              {unidade.original && <span>{equipamento ? ", no" : "No"} lugar de {unidade.original}</span>}
+            </p>
+          )}
           {chips.length > 0 && (
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {chips.map((chip, i) => (
@@ -554,7 +728,7 @@ export function ExercicioCard({
           )}
           {recordeBatido !== null ? (
             <p className="animate-carimbo rotulo mt-2 inline-flex items-center gap-1.5 rounded-md bg-sinal px-2 py-1 text-ink">
-              ★ Novo recorde · {formatarNumero(recordeBatido)} kg
+              ★ Novo recorde: {formatarNumero(recordeBatido)} kg
             </p>
           ) : recorde && ehCarga ? (
             <p className="mt-2 text-xs text-cinza">
@@ -568,12 +742,27 @@ export function ExercicioCard({
           }`}
         >
           {completo ? <Check className="h-3 w-3" /> : null}
-          {porSerie ? `${feitas}/${series.length}` : completo ? "Feito" : "—"}
+          {porSerie && !ehCorrida ? `${feitas}/${series.length}` : completo ? "Feito" : "—"}
         </span>
       </div>
 
       <div className="flex flex-col gap-2 border-t border-ash/70 bg-bone/40 px-4 py-3 sm:px-5">
-        {opcoes.length > 1 && (
+        {painel === "trocar" && (
+          <TrocarExercicio
+            daPlanilha={unidade.original ?? unidade.rotulo}
+            trocado={!!unidade.original}
+            temSeries={seriesSalvas.length > 0}
+            onFechar={() => setPainel(null)}
+            onTrocar={(troca) => {
+              setPainel(null);
+              void anotar({ substituto: troca });
+            }}
+          />
+        )}
+
+        {formato && <CronometroFormato inicial={formato} />}
+
+        {opcoes.length > 1 && !ehCorrida && (
           <div role="radiogroup" aria-label="O que registrar" className="sem-barra -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
             {opcoes.map((o) => (
               <button
@@ -582,7 +771,7 @@ export function ExercicioCard({
                 role="radio"
                 aria-checked={opcao === o}
                 onClick={() => trocarOpcao(o)}
-                className={`min-h-[36px] shrink-0 rounded-full px-3 text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] shrink-0 rounded-full px-4 text-xs font-semibold transition-colors ${
                   opcao === o ? "bg-pista text-white" : "bg-white text-cinza ring-1 ring-ash hover:text-ink"
                 }`}
               >
@@ -597,7 +786,7 @@ export function ExercicioCard({
             <p className="min-w-0 text-xs text-cinza">
               <span className="rotulo mr-2 text-[10px] text-ink/50">Semana passada</span>
               <span className="tabular-data text-ink">
-                {cargasAnteriores.map(([, r]) => `${formatarNumero(r.valor)}${r.reps ? `×${r.reps}` : ""}`).join(" · ")} kg
+                {cargasAnteriores.map(([, r]) => `${formatarNumero(r.valor)}${r.reps ? `×${r.reps}` : ""}`).join(", ")} kg
               </span>
             </p>
             {feitas === 0 && (
@@ -617,12 +806,12 @@ export function ExercicioCard({
           <div className="flex flex-col gap-1 rounded-xl bg-pista px-3 py-2.5 text-white">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <span className={`rotulo text-[10px] ${sugestaoCarga.leve ? "text-sinal" : "text-tartan"}`}>
-                {sugestaoCarga.leve ? "Sugerido · semana leve" : "Sugerido hoje"}
+                {sugestaoCarga.leve ? "Sugerido, semana leve" : "Sugerido hoje"}
               </span>
               <span className="font-display text-xl leading-none font-extrabold tabular-nums">
                 {sugestaoCarga.porSerie.every((v) => v === sugestaoCarga.porSerie[0])
                   ? `${kgTexto(sugestaoCarga.topo)} kg`
-                  : `${sugestaoCarga.porSerie.map(kgTexto).join(" · ")} kg`}
+                  : `${sugestaoCarga.porSerie.map(kgTexto).join(" / ")} kg`}
                 {repsPrescritas ? <span className="text-sm text-white/80"> × {repsPrescritas}</span> : null}
               </span>
             </div>
@@ -631,11 +820,11 @@ export function ExercicioCard({
                 ? `${Math.round(sugestaoCarga.percentual * 100)}% do 1RM estimado (${formatarNumero(sugestaoCarga.rm)} kg)`
                 : `a partir da última carga (${formatarNumero(sugestaoCarga.ultimaTopo)} kg)`}
               {sugestaoCarga.ajuste > 0
-                ? " · +2,5% de progressão"
+                ? ", +2,5% de progressão"
                 : sugestaoCarga.ajuste < 0
-                  ? " · −10% de alívio"
-                  : " · percentual da planilha"}
-              {" · já está nos campos: toque no ✓ pra usar"}
+                  ? ", −10% de alívio"
+                  : ", percentual da planilha"}
+              . Já está nos campos: toque no ✓ pra usar.
             </p>
           </div>
         )}
@@ -656,7 +845,7 @@ export function ExercicioCard({
             </span>
             {avaliacaoCarga.diferenca !== null && avaliacaoCarga.percentualEsperado !== null && (
               <span>
-                {" · "}
+                {", "}
                 {Math.abs(avaliacaoCarga.diferenca) < 3
                   ? `dentro do esperado (~${Math.round(avaliacaoCarga.percentualEsperado * 100)}%)`
                   : `${Math.round(Math.abs(avaliacaoCarga.diferenca))} pontos ${
@@ -670,42 +859,93 @@ export function ExercicioCard({
         {ehCorporal && repsAnteriores.length > 0 && feitas === 0 && (
           <p className="rounded-xl bg-white px-3 py-2 text-xs text-cinza ring-1 ring-ash">
             <span className="rotulo mr-2 text-[10px] text-ink/50">Semana passada</span>
-            <span className="tabular-data text-ink">{repsAnteriores.map(([, r]) => r.valor).join(" · ")} reps</span>
-            <span> · {leve ? "semana leve: um pouco menos" : "meta de hoje: +1 rep por série"}</span>
+            <span className="tabular-data text-ink">{repsAnteriores.map(([, r]) => r.valor).join(", ")} reps</span>
+            <span>; {leve ? "semana leve: um pouco menos" : "meta de hoje: +1 rep por série"}</span>
           </p>
         )}
 
-        {ehTiro && temposAnteriores.length > 0 && feitas === 0 && (
+        {ehPista && temposAnteriores.length > 0 && feitas === 0 && (
           <p className="rounded-xl bg-white px-3 py-2 text-xs text-cinza ring-1 ring-ash">
             <span className="rotulo mr-2 text-[10px] text-ink/50">Semana passada</span>
-            <span className="tabular-data text-ink">{temposAnteriores.map((t) => formatarTempo(t)).join(" · ")}</span>
-            <span> · média {formatarTempo(mediaDe(temposAnteriores))}</span>
+            <span className="tabular-data text-ink">{temposAnteriores.map((t) => formatarTempo(t)).join("; ")}</span>
+            <span>; média {formatarTempo(mediaDe(temposAnteriores))}</span>
           </p>
         )}
 
-        {series.map((serie) => {
+        {depois && !completo && comPassos && (
+          <button
+            type="button"
+            onClick={registrarComoPrevisto}
+            disabled={copiando}
+            className="min-h-[48px] rounded-xl bg-pista px-4 text-sm font-semibold text-white transition-colors hover:bg-pista-2 disabled:opacity-50"
+          >
+            {copiando ? "Gravando…" : "Fiz como previsto, gravar tudo"}
+          </button>
+        )}
+
+        {ehCorrida && (
+          <CampoContinuo
+            planoId={planoId}
+            sessionKey={sessionKey}
+            itemIndex={unidade.itemIndex}
+            prescricao={unidade.detalhe || unidade.rotulo}
+            salvos={salvos}
+            data={data}
+            cronometrando={crono ? mostrador(msCrono) : null}
+            onCronometro={() => cronometrar(1)}
+            onRegistro={onRegistro}
+          />
+        )}
+
+        {ehPista && tiros === undefined && !crono && (
+          <div className="flex flex-col gap-3 rounded-xl bg-white p-4 text-sm ring-1 ring-ash">
+            <p className="font-semibold text-ink">Como vai marcar os tempos?</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => onModoTiros?.("app")}
+                className="min-h-[56px] rounded-xl bg-pista px-4 font-semibold text-white transition-colors hover:bg-pista-2"
+              >
+                Cronometrar aqui no app
+              </button>
+              <button
+                type="button"
+                onClick={() => onModoTiros?.("fora")}
+                className="min-h-[56px] rounded-xl bg-white px-4 font-semibold text-ink ring-1 ring-ash transition-colors hover:bg-ash/50"
+              >
+                Por fora, e registrar depois
+              </button>
+            </div>
+          </div>
+        )}
+
+        {ehPista && tiros === "fora" && (
+          <TirosPorFora
+            key={numeroSeries}
+            series={series}
+            salvos={salvos}
+            intervaloPlanilha={descanso}
+            onGravar={(serie, tempo, intervalo) => {
+              setTextos((t) => ({ ...t, [serie]: tempo }));
+              return salvar(serie, tempo, "tempo_seg", "", intervalo);
+            }}
+          />
+        )}
+
+        {(ehCorrida || (ehPista && tiros !== "app" && !crono) ? [] : series).map((serie) => {
           const st = status[serie] ?? (salvos[serie] ? "salvo" : "idle");
           const texto = textos[serie] ?? "";
           const sugerido = sugestaoDaSerie(serie);
           const salvoOk = st === "salvo" && !!salvos[serie];
-          const rodando = ehTiro && crono?.serie === serie;
+          const rodando = crono?.serie === serie;
+          const comCrono = ehTiro || opcao === "tempo_min";
           return (
-            <div key={serie} className="flex items-center gap-1.5 sm:gap-2">
+            <div key={serie} className="flex flex-col gap-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {porSerie && (
-                <span className="flex w-9 shrink-0 flex-col items-center leading-none">
-                  <span className="rotulo text-cinza" aria-hidden>
-                    {ehTiro ? "T" : "S"}
-                    {serie}
-                  </span>
-                  {salvos[serie]?.descanso ? (
-                    <span
-                      className="mt-1 text-[10px] font-medium text-cinza tabular-nums"
-                      title={`Intervalo antes da ${nomeSerie.toLowerCase()} ${serie}`}
-                    >
-                      <span className="sr-only">Intervalo antes: </span>
-                      {formatarTempo(salvos[serie].descanso ?? 0)}
-                    </span>
-                  ) : null}
+                <span className="rotulo w-7 shrink-0 text-center text-cinza" aria-hidden>
+                  {letraSerie}
+                  {serie}
                 </span>
               )}
 
@@ -729,7 +969,7 @@ export function ExercicioCard({
                     ? `Carga da série ${serie} em kg`
                     : ehCorporal
                       ? `Repetições da série ${serie}`
-                      : ehTiro
+                      : ehPista
                         ? `Tempo do tiro ${serie} (ex.: 3:28 ou 52,3)`
                       : `${rotuloOpcao(opcao)} de ${unidade.rotulo}`}
                 </label>
@@ -740,7 +980,7 @@ export function ExercicioCard({
                   inputMode={opcao === "pace" || ehTempo ? "text" : ehCorporal ? "numeric" : "decimal"}
                   autoComplete="off"
                   readOnly={rodando}
-                  value={rodando && crono ? formatarTempo(Math.floor((crono.agora - crono.inicio) / 100) / 10, 1) : texto}
+                  value={rodando ? mostrador(msCrono) : texto}
                   // Tiro não tem sugestão: o tempo tem que ser o de hoje.
                   placeholder={
                     sugerido ||
@@ -806,12 +1046,12 @@ export function ExercicioCard({
                 </label>
               )}
 
-              {ehTiro && (
+              {comCrono && (
                 <button
                   type="button"
                   onClick={() => alternarCrono(serie)}
                   disabled={!!crono && !rodando}
-                  aria-label={rodando ? `Parar o cronômetro e gravar o tiro ${serie}` : `Cronometrar o tiro ${serie}`}
+                  aria-label={rodando ? `Parar o cronômetro e gravar: ${nomeSerie.toLowerCase()} ${serie}` : `Cronometrar: ${nomeSerie.toLowerCase()} ${serie}`}
                   className={`flex h-12 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold tracking-wide uppercase transition-all active:scale-95 disabled:opacity-30 ${
                     rodando ? "animate-pulsar bg-pista text-white" : "bg-white text-ink ring-1 ring-ash hover:ring-ink/40"
                   }`}
@@ -839,10 +1079,46 @@ export function ExercicioCard({
                 <Check className={`h-5 w-5 ${salvoOk ? "animate-carimbo" : ""}`} />
               </button>
             </div>
+
+            {salvoOk && perguntandoEsforco === serie ? (
+              <EsforcoSerie
+                nome={`${letraSerie}${serie}`}
+                valor={salvos[serie]?.esforco}
+                onEscolher={(v) => marcarEsforco(serie, v)}
+                onFechar={() => setPerguntandoEsforco(null)}
+              />
+            ) : salvoOk && porSerie && !geral ? (
+              <p className="flex items-center gap-4 pl-9 text-xs text-cinza">
+                {salvos[serie]?.descanso ? (
+                  <span className="tabular-nums">Descanso antes {formatarTempo(salvos[serie].descanso ?? 0)}</span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setPerguntandoEsforco(serie)}
+                  className="-my-1 min-h-[40px] font-semibold text-ink/75 underline-offset-4 hover:underline"
+                >
+                  {salvos[serie]?.esforco ? `Esforço ${salvos[serie].esforco}` : "Marcar esforço"}
+                </button>
+              </p>
+            ) : null}
+            </div>
           );
         })}
 
-        {ehTiro && temposHoje.length > 0 && (
+        {ehCarga && ultimaGravada !== null && salvos[ultimaGravada]?.metrica === "kg" && (
+          <ProgressoDaCarga
+            serie={ultimaGravada}
+            registro={salvos[ultimaGravada]}
+            previsto={
+              avaliacaoCarga?.kg ??
+              (sugestaoCarga ? (sugestaoCarga.porSerie[ultimaGravada - 1] ?? sugestaoCarga.topo) : null)
+            }
+            recentes={recentes ?? []}
+            maiorHoje={Math.max(...Object.values(salvos).filter((r) => r.metrica === "kg").map((r) => r.valor))}
+          />
+        )}
+
+        {ehPista && temposHoje.length > 0 && (
           <dl className="grid grid-cols-3 gap-2 rounded-xl bg-pista p-3 text-white">
             {(() => {
               const melhor = Math.min(...temposHoje);
@@ -932,23 +1208,57 @@ export function ExercicioCard({
           </div>
         )}
 
-        <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          {porSerie ? (
-            <div className="flex flex-wrap gap-x-4">
-              {numeroSeries < 20 && (
-                <button
-                  type="button"
-                  onClick={() => setNumeroSeries((n) => n + 1)}
-                  className="py-1 text-xs font-semibold text-ink underline-offset-4 hover:underline"
-                >
+        {(painel === "tirar" || painel === "colocar") && (
+          <MotivoAjuste
+            acao={painel}
+            nome={nomeSerie.toLowerCase()}
+            aviso={painel === "tirar" && salvos[numeroSeries] ? `${nomeSerie} ${numeroSeries} já está gravada e vai ser apagada.` : undefined}
+            onCancelar={() => setPainel(null)}
+            onConfirmar={(motivo) => ajustarSeries(painel, motivo)}
+          />
+        )}
+
+        {ehCarga && anotacao && (painel === "aquecimento" || anotacao.aquecimento.length > 0) && (
+          <Aquecimento
+            series={anotacao.aquecimento}
+            cargaDeTrabalho={numero(textos[1]?.trim() || sugestaoDaSerie(1) || "0") || null}
+            onMudar={(aquecimento) => anotar({ aquecimento })}
+          />
+        )}
+
+        {anotacao && (painel === "nota" || anotacao.nota) && (
+          <Observacao valor={anotacao.nota} onSalvar={(nota) => anotar({ nota })} />
+        )}
+
+        {anotacao && anotacao.ajustes.length > 0 && (
+          <ul className="flex flex-col gap-0.5 text-xs text-cinza">
+            {anotacao.ajustes.map((a, i) => (
+              <li key={i}>
+                {nomeSerie} {a.serie} {a.acao === "tirar" ? "a menos" : "a mais"}: {a.motivo}
+              </li>
+            ))}
+          </ul>
+        )}
+        {avisoAnotacao && <p className="text-xs text-tartan-escuro">{avisoAnotacao}</p>}
+
+        <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {anotacao ? (
+            <div className="flex flex-wrap gap-2">
+              {porSerie && !ehCorrida && numeroSeries < 20 && (
+                <button type="button" onClick={() => setPainel((p) => (p === "colocar" ? null : "colocar"))} className={BOTAO_ACAO}>
                   + {nomeSerie}
                 </button>
               )}
-              {ehTiro && feitas > 0 && !completo && !crono && (
+              {ehPista && onModoTiros && tiros && (
+                <button type="button" onClick={() => onModoTiros(tiros === "app" ? "fora" : "app")} className={BOTAO_ACAO}>
+                  {tiros === "app" ? "Marquei por fora" : "Cronometrar aqui"}
+                </button>
+              )}
+              {ehPista && feitas > 0 && !completo && !crono && !depois && (
                 <button
                   type="button"
-                  onClick={() => onSerieFeita(descanso, `${unidade.rotulo} · pausa entre tiros`)}
-                  className="py-1 text-xs font-semibold text-tartan-escuro underline-offset-4 hover:underline"
+                  onClick={() => onSerieFeita(descanso, "Descanso entre tiros", false)}
+                  className={BOTAO_ACAO}
                 >
                   Iniciar pausa
                 </button>
@@ -957,7 +1267,7 @@ export function ExercicioCard({
                 <button
                   type="button"
                   onClick={() => setRecolhido(true)}
-                  className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-ok px-4 text-xs font-bold text-white transition-colors hover:bg-ok/85"
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-ok px-4 text-xs font-bold text-white transition-colors hover:bg-ok/85"
                 >
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
                     <path d="M6 15l6-6 6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -965,13 +1275,28 @@ export function ExercicioCard({
                   Recolher
                 </button>
               )}
-              {numeroSeries > 1 && (
+              {porSerie && !ehCorrida && numeroSeries > 1 && (
+                <button type="button" onClick={() => setPainel((p) => (p === "tirar" ? null : "tirar"))} className={BOTAO_ACAO}>
+                  Tirar {nomeSerie.toLowerCase()}
+                </button>
+              )}
+              {ehCarga && anotacao.aquecimento.length === 0 && (
                 <button
                   type="button"
-                  onClick={tirarUltimaSerie}
-                  className="py-1 text-xs font-medium text-cinza underline-offset-4 hover:underline"
+                  onClick={() => setPainel((p) => (p === "aquecimento" ? null : "aquecimento"))}
+                  className={BOTAO_ACAO}
                 >
-                  Tirar a última
+                  Aquecimento
+                </button>
+              )}
+              {!anotacao.nota && (
+                <button type="button" onClick={() => setPainel((p) => (p === "nota" ? null : "nota"))} className={BOTAO_ACAO}>
+                  Observação
+                </button>
+              )}
+              {!ehPista && !ehCorrida && !unidade.preparo && (
+                <button type="button" onClick={() => setPainel((p) => (p === "trocar" ? null : "trocar"))} className={BOTAO_ACAO}>
+                  Trocar exercício
                 </button>
               )}
               {ehCarga && (
@@ -979,7 +1304,7 @@ export function ExercicioCard({
                 type="button"
                 onClick={() => setVerAnilhas((v) => !v)}
                 aria-expanded={verAnilhas}
-                className="py-1 text-xs font-medium text-cinza underline-offset-4 hover:underline"
+                className={BOTAO_ACAO}
               >
                 {verAnilhas ? "Esconder anilhas" : "Anilhas"}
               </button>

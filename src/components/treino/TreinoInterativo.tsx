@@ -1,11 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { salvarDetalheExercicio } from "@/lib/actions/detalhes";
 import { diaDoMes } from "@/lib/datas";
 import type { FeedbackSessao } from "@/lib/treino/logs";
 import type { RecenteSessao } from "@/lib/treino/historico";
 import { ehSemanaLeve } from "@/lib/treino/sugestao";
 import type { GrupoTela, SessaoTela } from "@/lib/treino/montarSessoes";
+import { EVENTO_VOLTAR, idDoExercicio, type PedidoVoltar } from "@/lib/treino/ativo";
+import { arrumarDetalhe, chaveDetalhe, type DetalheExercicio, type DetalhesMapa } from "@/lib/treino/detalhes";
+import { gravarGuardado, lerGuardado, useGuardado } from "@/lib/treino/guardado";
+import { comTrocas, naOrdemFeita } from "@/lib/treino/ordem";
 import { chaveRegistro, type RecordeExercicio, type RegistroExercicio, type RegistroMapa } from "@/lib/treino/registros";
 import { SessaoLeitura } from "./SessaoLeitura";
 import { SessaoPainel } from "./SessaoPainel";
@@ -16,6 +21,11 @@ function Lua() {
       <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
     </svg>
   );
+}
+
+const SEM_DETALHES: DetalhesMapa = {};
+function arrumarMapa(v: unknown): DetalhesMapa {
+  return Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, d]) => [k, arrumarDetalhe(d)]));
 }
 
 function treinavel(s: SessaoTela) {
@@ -36,6 +46,7 @@ export function TreinoInterativo({
   recordes = {},
   recentes = {},
   feedbacksIniciais = {},
+  detalhesIniciais = SEM_DETALHES,
 }: {
   planoId: string;
   grupos: GrupoTela[];
@@ -51,10 +62,51 @@ export function TreinoInterativo({
   recentes?: Record<string, RecenteSessao[]>;
   // Esforço/bem-estar já informados, por sessão.
   feedbacksIniciais?: Record<string, FeedbackSessao>;
+  // Observação, troca, aquecimento e ajustes, por exercício.
+  detalhesIniciais?: DetalhesMapa;
 }) {
   const [registros, setRegistros] = useState<RegistroMapa>(registrosIniciais);
   const [concluidas, setConcluidas] = useState<Set<string>>(() => new Set(concluidasIniciais));
   const [feedbacks, setFeedbacks] = useState<Record<string, FeedbackSessao>>(feedbacksIniciais);
+
+  // O que ainda não chegou ao banco (sem internet, por exemplo) fica guardado
+  // no aparelho, vale na tela e é enviado de novo quando o treino abre.
+  const chavePendentes = `detalhes-pendentes:${planoId}`;
+  const pendentes = useGuardado(chavePendentes, SEM_DETALHES, arrumarMapa);
+  const [detalhesSalvos, setDetalhesSalvos] = useState<DetalhesMapa>(detalhesIniciais);
+  const detalhes = useMemo(
+    () => (somenteLeitura ? detalhesSalvos : { ...detalhesSalvos, ...pendentes }),
+    [somenteLeitura, detalhesSalvos, pendentes],
+  );
+
+  async function enviarDetalhe(sessionKey: string, item: number, detalhe: DetalheExercicio): Promise<string> {
+    const chave = chaveDetalhe(sessionKey, item);
+    const ler = () => lerGuardado(chavePendentes, SEM_DETALHES, arrumarMapa);
+    gravarGuardado(chavePendentes, { ...ler(), [chave]: detalhe });
+    const r = await salvarDetalheExercicio(planoId, sessionKey, item, detalhe).catch(() => ({
+      erro: "Sem conexão: guardado neste aparelho, envia depois.",
+    }));
+    if ("erro" in r) return r.erro;
+    setDetalhesSalvos((v) => ({ ...v, [chave]: detalhe }));
+    // Só tira da fila se ninguém mudou de novo enquanto enviava.
+    const { [chave]: naFila, ...resto } = ler();
+    if (JSON.stringify(naFila) === JSON.stringify(arrumarDetalhe(detalhe))) {
+      gravarGuardado(chavePendentes, Object.keys(resto).length ? resto : null);
+    }
+    return "";
+  }
+
+  useEffect(() => {
+    if (somenteLeitura) return;
+    const fila = Object.entries(lerGuardado(chavePendentes, SEM_DETALHES, arrumarMapa));
+    void (async () => {
+      for (const [chave, detalhe] of fila) {
+        const corte = chave.lastIndexOf(":");
+        if (await enviarDetalhe(chave.slice(0, corte), Number(chave.slice(corte + 1)), detalhe)) break;
+      }
+    })();
+    // Uma vez, ao abrir o treino.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const todas = useMemo(() => grupos.flatMap((g) => g.sessoes), [grupos]);
 
@@ -77,14 +129,46 @@ export function TreinoInterativo({
   const indiceGrupo = Math.max(0, grupos.findIndex((g) => g.sessoes.some((s) => s.chave === ativa)));
   const grupo = grupos[indiceGrupo];
   const indiceSessao = grupo?.sessoes.findIndex((s) => s.chave === ativa) ?? -1;
-  const sessao = grupo?.sessoes[indiceSessao];
+  const sessaoDaPlanilha = grupo?.sessoes[indiceSessao];
+  // Com os exercícios trocados e na ordem em que foram feitos.
+  const sessao = useMemo(
+    () =>
+      sessaoDaPlanilha && {
+        ...sessaoDaPlanilha,
+        roteiro: naOrdemFeita(
+          comTrocas(sessaoDaPlanilha.roteiro, sessaoDaPlanilha.chave, detalhes),
+          sessaoDaPlanilha.chave,
+          registros,
+        ),
+      },
+    [sessaoDaPlanilha, detalhes, registros],
+  );
   const candidataAnterior = indiceGrupo > 0 ? grupos[indiceGrupo - 1].sessoes[indiceSessao] : undefined;
-  const anterior = candidataAnterior && treinavel(candidataAnterior) ? candidataAnterior : undefined;
+  const anterior = useMemo(
+    () =>
+      candidataAnterior && treinavel(candidataAnterior)
+        ? { ...candidataAnterior, roteiro: comTrocas(candidataAnterior.roteiro, candidataAnterior.chave, detalhes) }
+        : undefined,
+    [candidataAnterior, detalhes],
+  );
 
   function irPara(chave: string) {
     setAtiva(chave);
     window.history.replaceState(null, "", `?sessao=${chave}`);
   }
+
+  // A ilha pediu pra voltar ao exercício de onde parou.
+  useEffect(() => {
+    function aoVoltar(e: Event) {
+      const { sessao: chave, item } = (e as CustomEvent<PedidoVoltar>).detail;
+      setAtiva(chave);
+      window.history.replaceState(null, "", `?sessao=${chave}`);
+      if (item === null) return;
+      setTimeout(() => document.getElementById(idDoExercicio(chave, item))?.scrollIntoView({ block: "center" }), 80);
+    }
+    window.addEventListener(EVENTO_VOLTAR, aoVoltar);
+    return () => window.removeEventListener(EVENTO_VOLTAR, aoVoltar);
+  }, []);
 
   function trocarGrupo(i: number) {
     const destino = grupos[i];
@@ -179,7 +263,7 @@ export function TreinoInterativo({
               >
                 <span className="font-display text-lg leading-none font-bold uppercase">{g.rotulo}</span>
                 <span className={`tabular-data mt-1 text-[11px] ${on ? "text-white/80" : "text-cinza"}`}>
-                  {feitasGrupo}/{doGrupo.length} feitos{temHoje ? " · atual" : ""}
+                  {feitasGrupo}/{doGrupo.length} feitos{temHoje ? ", atual" : ""}
                 </span>
                 {temHoje && <span aria-hidden className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-tartan" />}
               </button>
@@ -246,6 +330,7 @@ export function TreinoInterativo({
           registros={registros}
           concluida={concluidas.has(sessao.chave)}
           feedback={feedbacks[sessao.chave]}
+          detalhes={detalhes}
         />
       ) : (
       <SessaoPainel
@@ -260,6 +345,8 @@ export function TreinoInterativo({
         recentes={recentes}
         leve={leve}
         feedback={feedbacks[sessao.chave]}
+        detalhes={detalhes}
+        onDetalhe={(item, d) => enviarDetalhe(sessao.chave, item, d)}
         onConcluida={(c) => aoConcluir(sessao.chave, c)}
         onFeedback={(f) => setFeedbacks((atual) => ({ ...atual, [sessao.chave]: f }))}
       />

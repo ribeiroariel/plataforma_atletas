@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPapel } from "@/lib/supabase/profile";
+import { IlhaTreino } from "@/components/treino/IlhaTreino";
 import { AppShell } from "@/components/layout/AppShell";
 
 export default async function AtletaLayout({
@@ -24,6 +25,7 @@ export default async function AtletaLayout({
   return (
     <AppShell alternar={papel === "coach"} papel="athlete" nome={athlete?.nome ?? "Atleta"} avatarUrl={athlete?.avatar_url ?? null}>
       {children}
+      <IlhaTreino />
     </AppShell>
   );
 }

@@ -11,6 +11,8 @@ import {
 import type { Relatorio, SessaoRelatorio } from "@/lib/treino/relatorio";
 import { formatarTempo } from "@/lib/tempo";
 import { semEstimativa } from "@/lib/treino/periodos";
+import { detalheDe } from "@/lib/treino/detalhes";
+import { ehIsometria } from "@/lib/planilha/sugerirMetrica";
 
 // Tiros de uma série escritos todos com as mesmas casas: se um tiro tem
 // centésimos, todos têm (1'28,40'' e não 1'28,4'' ao lado de 1'41,31'').
@@ -82,21 +84,25 @@ function textoSeries(feitos: Record<number, RegistroExercicio>): string {
 }
 
 function Realizado({ feitos }: { feitos: Record<number, RegistroExercicio> }) {
-  const lista = Object.keys(feitos)
+  const series = Object.keys(feitos)
     .map(Number)
-    .sort((a, b) => a - b)
-    .map((k) => feitos[k]);
+    .sort((a, b) => a - b);
+  const lista = series.map((k) => feitos[k]);
   const kg = lista.length > 1 && lista.every((r) => r.metrica === "kg");
-  const iguais = lista.every((r) => r.valor === lista[0].valor && r.reps === lista[0].reps);
+  const comEsforco = lista.some((r) => r.esforco);
+  const iguais = !comEsforco && lista.every((r) => r.valor === lista[0].valor && r.reps === lista[0].reps);
   if (!kg || iguais) return <>{textoSeries(feitos)}</>;
   return (
     <table className="border-collapse">
       <tbody>
         {lista.map((r, i) => (
           <tr key={i}>
-            <td className="pr-2 text-[8.5px] text-neutral-500">Série {i + 1}</td>
+            <td className="pr-2 text-[8.5px] text-neutral-500">Série {series[i]}</td>
             <td className="pr-1 text-right font-semibold">{formatarNumero(r.valor)} kg</td>
-            <td className="text-neutral-700">{r.reps ? `× ${r.reps} reps` : ""}</td>
+            <td className="text-neutral-700">
+              {r.reps ? `× ${r.reps} reps` : ""}
+              {r.esforco ? <span className="text-neutral-500">, esforço {r.esforco}</span> : null}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -117,22 +123,25 @@ function Prescricao({ partes }: { partes: string[] }) {
   );
 }
 
-// Tiros de um exercício (todos os registros em tempo), em segundos, na ordem.
-function temposDosTiros(feitos: Record<number, RegistroExercicio>): number[] | null {
-  const lista = Object.keys(feitos)
+// Tiros de um exercício (todos os registros em tempo), com o número real de
+// cada um: faltando o 7º, o 8º continua sendo o 8º.
+type Tiro = { serie: number; seg: number; descanso?: number };
+function temposDosTiros(feitos: Record<number, RegistroExercicio>, rotulo: string): Tiro[] | null {
+  const series = Object.keys(feitos)
     .map(Number)
-    .sort((a, b) => a - b)
-    .map((k) => feitos[k]);
-  if (lista.length < 2 || !lista.every((r) => r.metrica === "tempo")) return null;
-  return lista.map((r) => r.valor * 60);
+    .sort((a, b) => a - b);
+  if (series.length < 2 || ehIsometria(rotulo) || !series.every((s) => feitos[s].metrica === "tempo")) return null;
+  return series.map((s) => ({ serie: s, seg: feitos[s].valor * 60, descanso: feitos[s].descanso }));
 }
 
 // Tabela dos tiros: uma coluna por tiro (até 12 por linha, todas com a mesma
 // largura) e, ao lado, melhor e média em destaque.
 const POR_LINHA = 12;
 
-function TabelaTiros({ segundos }: { segundos: number[] }) {
+function TabelaTiros({ tiros }: { tiros: Tiro[] }) {
+  const segundos = tiros.map((t) => t.seg);
   const casas = casasDosTempos(segundos);
+  const comIntervalo = tiros.some((t) => t.descanso);
   const melhor = Math.min(...segundos);
   const media = segundos.reduce((a, b) => a + b, 0) / segundos.length;
   const colunas = Math.min(POR_LINHA, segundos.length);
@@ -151,7 +160,7 @@ function TabelaTiros({ segundos }: { segundos: number[] }) {
                 {indices.map((i) =>
                   i < segundos.length ? (
                     <th key={i} className={`${cel} bg-neutral-100 font-semibold`}>
-                      Tiro {i + 1}
+                      Tiro {tiros[i].serie}
                     </th>
                   ) : (
                     <th key={i} />
@@ -169,6 +178,19 @@ function TabelaTiros({ segundos }: { segundos: number[] }) {
                   ),
                 )}
               </tr>
+              {comIntervalo && (
+                <tr>
+                  {indices.map((i) =>
+                    i < segundos.length ? (
+                      <td key={i} className={`${cel} text-[8px] text-neutral-600`}>
+                        {tiros[i].descanso ? `int. ${formatarTempo(tiros[i].descanso!)}` : "—"}
+                      </td>
+                    ) : (
+                      <td key={i} />
+                    ),
+                  )}
+                </tr>
+              )}
             </Fragment>
           ))}
         </tbody>
@@ -236,6 +258,9 @@ function DetalheSessao({
         {f && <Nota nome="Esforço" valor={f.esforco} escala="de 1 a 10" />}
         {f && f.sono !== null && <Nota nome="Sono" valor={f.sono} escala="de 1 a 5" />}
         {f && f.dor !== null && <Nota nome="Dor" valor={f.dor} escala="de 0 a 10" />}
+        {f && !!f.dor && (f.dorLocal || f.dorMomento) && (
+          <span className="text-neutral-700">{[f.dorLocal, f.dorMomento?.toLowerCase()].filter(Boolean).join("; ")}</span>
+        )}
       </div>
       {!temExercicio ? (
         roteiro.map((item, i) =>
@@ -290,27 +315,40 @@ function DetalheSessao({
                 .flatMap((l) => l.split(/\||,\s+(?=pausa|descanso|intervalo|RIR|RPE)/i))
                 .map((c) => c.trim())
                 .filter(Boolean);
-              const tiros = temposDosTiros(feitos);
+              const tiros = temposDosTiros(feitos, item.unidade.rotulo);
+              const anotado = detalheDe(s.detalhes, sessao.chave, item.unidade.itemIndex);
+              const obs = [
+                anotado.nota.trim(),
+                ...anotado.ajustes.map((a) => `Série ${a.serie} ${a.acao === "tirar" ? "a menos" : "a mais"}: ${a.motivo}`),
+              ].filter(Boolean);
               return (
                 <Fragment key={i}>
                   <tr className={`break-inside-avoid ${++n % 2 === 0 ? "bg-neutral-50" : ""}`}>
                     <td className={`${td} font-bold tabular-nums text-neutral-500`}>{n}</td>
                     <td className={`${td} font-semibold`}>
                       {item.geral ? "Registro geral da sessão" : item.unidade.rotulo}
+                      {item.unidade.original && (
+                        <span className="block text-[8.5px] font-normal text-neutral-600">no lugar de {item.unidade.original}</span>
+                      )}
                     </td>
                     <td className={td}>
                       <Prescricao partes={prescricao} />
                     </td>
                     <td className={`${td} tabular-nums`}>
                       {tiros ? `${tiros.length} tiros (tabela abaixo)` : <Realizado feitos={feitos} />}
+                      {anotado.aquecimento.length > 0 && (
+                        <span className="mt-0.5 block text-[8.5px] text-neutral-600">
+                          Aquecimento: {anotado.aquecimento.map((a) => `${formatarNumero(a.kg, 2)} kg × ${a.reps}`).join(", ")}
+                        </span>
+                      )}
                     </td>
-                    <td className={td} />
+                    <td className={`${td} text-[8.5px] whitespace-pre-line`}>{obs.join("\n")}</td>
                   </tr>
                   {tiros && (
                     <tr className={`break-inside-avoid ${n % 2 === 0 ? "bg-neutral-50" : ""}`}>
                       <td className={td} />
                       <td colSpan={4} className={td}>
-                        <TabelaTiros segundos={tiros} />
+                        <TabelaTiros tiros={tiros} />
                       </td>
                     </tr>
                   )}

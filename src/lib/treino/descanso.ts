@@ -8,10 +8,29 @@ export type EstadoDescanso = {
   titulo: string;
   pausadoEm: number | null; // quando foi pausado (ms), se está pausado
   pausadoMs: number; // total já passado em pausa (ms)
+  // Pausa entre um exercício e outro: sem meta e sem "encerrar", só pausar.
+  entreExercicios?: boolean;
 };
 
-export function novoDescanso(alvo: number, titulo: string, agora: number): EstadoDescanso {
-  return { inicio: agora, alvo, titulo, pausadoEm: null, pausadoMs: 0 };
+export function novoDescanso(alvo: number, titulo: string, agora: number, entreExercicios = false): EstadoDescanso {
+  return { inicio: agora, alvo, titulo, pausadoEm: null, pausadoMs: 0, ...(entreExercicios ? { entreExercicios } : {}) };
+}
+
+// Tempo que fica gravado, em segundos: até o centésimo; de 10 min pra cima,
+// só o segundo.
+export function segundosParaGravar(ms: number): number {
+  const seg = ms / 1000;
+  return seg >= 600 ? Math.round(seg) : Math.round(seg * 100) / 100;
+}
+
+// Mostrador: até 1 min com centésimos (42,37); depois só o segundo (1:05).
+export function mostrador(ms: number): string {
+  if (ms < 60_000) {
+    const c = Math.floor(ms / 10);
+    return `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
+  }
+  const total = Math.floor(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
 // Tempo de descanso que conta (sem as pausas), em ms.
@@ -35,24 +54,13 @@ export function chaveDescanso(planoId: string, sessionKey: string): string {
   return `descanso:${planoId}:${sessionKey}`;
 }
 
-export function lerDescanso(chave: string): DescansoSalvo {
-  try {
-    const bruto = localStorage.getItem(chave);
-    if (!bruto) return { timer: null, pendente: null };
-    const v = JSON.parse(bruto) as DescansoSalvo;
-    // Descanso aberto há mais de 1 h não é mais descanso: descarta.
-    if (v.timer && Date.now() - v.timer.inicio > 3_600_000) return { timer: null, pendente: null };
-    return { timer: v.timer ?? null, pendente: typeof v.pendente === "number" ? v.pendente : null };
-  } catch {
-    return { timer: null, pendente: null };
-  }
-}
+export const SEM_DESCANSO: DescansoSalvo = { timer: null, pendente: null };
 
-export function gravarDescanso(chave: string, v: DescansoSalvo): void {
-  try {
-    if (!v.timer && v.pendente === null) localStorage.removeItem(chave);
-    else localStorage.setItem(chave, JSON.stringify(v));
-  } catch {
-    // aparelho sem armazenamento (aba anônima etc.): segue só em memória
-  }
+// Passado esse tempo, não é mais descanso: o cronômetro some.
+export const DESCANSO_MAX_MS = 3_600_000;
+
+export function arrumarDescanso(v: unknown): DescansoSalvo {
+  const d = (v ?? {}) as Partial<DescansoSalvo>;
+  const timer = d.timer && Date.now() - d.timer.inicio <= DESCANSO_MAX_MS ? d.timer : null;
+  return { timer, pendente: typeof d.pendente === "number" ? d.pendente : null };
 }

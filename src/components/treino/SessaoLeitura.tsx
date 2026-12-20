@@ -1,6 +1,7 @@
 import { dataCurta } from "@/lib/datas";
 import type { FeedbackSessao } from "@/lib/treino/logs";
 import type { SessaoTela } from "@/lib/treino/montarSessoes";
+import { detalheDe, type DetalhesMapa } from "@/lib/treino/detalhes";
 import { estimar1RM } from "@/lib/treino/rm";
 import {
   formatarNumero,
@@ -12,6 +13,7 @@ import {
   type RegistroExercicio,
   type RegistroMapa,
 } from "@/lib/treino/registros";
+import { ehIsometria } from "@/lib/planilha/sugerirMetrica";
 import { formatarTempo } from "@/lib/tempo";
 
 function somaKg(registros: Record<number, RegistroExercicio>): number {
@@ -29,12 +31,14 @@ export function SessaoLeitura({
   registros,
   concluida,
   feedback,
+  detalhes = {},
 }: {
   sessao: SessaoTela;
   anterior?: SessaoTela;
   registros: RegistroMapa;
   concluida: boolean;
   feedback?: FeedbackSessao;
+  detalhes?: DetalhesMapa;
 }) {
   const exercicios = sessao.roteiro.filter((i) => i.tipo === "exercicio");
   const comRegistro = exercicios.filter(
@@ -119,6 +123,11 @@ export function SessaoLeitura({
                 <span className={`font-display text-xl font-extrabold ${feedback.dor >= 6 ? "text-sinal" : ""}`}>
                   {feedback.dor}/10
                 </span>
+                {!!feedback.dor && (feedback.dorLocal || feedback.dorMomento) && (
+                  <span className="ml-2 text-white/85">
+                    {[feedback.dorLocal, feedback.dorMomento?.toLowerCase()].filter(Boolean).join("; ")}
+                  </span>
+                )}
               </span>
             )}
           </p>
@@ -167,6 +176,7 @@ export function SessaoLeitura({
           }
 
           const { unidade } = item;
+          const anotado = detalheDe(detalhes, sessao.chave, unidade.itemIndex);
           const feitos = registrosDoExercicio(registros, sessao.chave, unidade.itemIndex);
           const series = Object.keys(feitos)
             .map(Number)
@@ -177,7 +187,8 @@ export function SessaoLeitura({
           const kgAntes = somaKg(antes);
           const dif = kgAgora > 0 && kgAntes > 0 ? kgAgora - kgAntes : null;
           const ehCarga = series.some((s) => feitos[s].metrica === "kg");
-          const ehTiro = series.length > 1 && series.every((s) => feitos[s].metrica === "tempo");
+          const ehTiro =
+            series.length > 1 && series.every((s) => feitos[s].metrica === "tempo") && !ehIsometria(unidade.rotulo);
           const porSerie = ehCarga || ehTiro || series.some((s) => feitos[s].metrica === "corporal");
           const tempos = ehTiro ? series.map((s) => feitos[s].valor * 60) : [];
           const melhor1RM = series.reduce(
@@ -205,6 +216,7 @@ export function SessaoLeitura({
                   <h3 className="font-display text-xl leading-tight font-bold break-words">
                     {item.geral ? "Registro geral da sessão" : unidade.rotulo}
                   </h3>
+                  {unidade.original && <p className="mt-0.5 text-xs text-cinza">No lugar de {unidade.original}</p>}
                   {chips.length > 0 && (
                     <ul className="mt-2 flex flex-wrap gap-1.5">
                       {chips.map((chip, j) => (
@@ -229,6 +241,7 @@ export function SessaoLeitura({
                             {valorDoRegistro(feitos[s])}
                             {feitos[s].reps ? <span className="text-sm text-ink/55">×{feitos[s].reps}</span> : null}
                           </span>
+                          {feitos[s].esforco ? <span className="text-xs text-cinza">esforço {feitos[s].esforco}</span> : null}
                         </span>
                       ))}
                       {ehCarga && <span className="rotulo ml-1 text-cinza">kg</span>}
@@ -246,6 +259,21 @@ export function SessaoLeitura({
                     </div>
                   ) : (
                     <p className="mt-2 text-xs text-cinza">Sem registro do atleta.</p>
+                  )}
+                  {(anotado.nota || anotado.ajustes.length > 0 || anotado.aquecimento.length > 0) && (
+                    <div className="mt-3 flex flex-col gap-1 border-t border-ash pt-2 text-sm text-ink/80">
+                      {anotado.nota && <p className="whitespace-pre-line">{anotado.nota}</p>}
+                      {anotado.aquecimento.length > 0 && (
+                        <p className="text-xs text-cinza">
+                          Aquecimento: {anotado.aquecimento.map((a) => `${formatarNumero(a.kg, 2)} kg × ${a.reps}`).join(", ")}
+                        </p>
+                      )}
+                      {anotado.ajustes.map((a, j) => (
+                        <p key={j} className="text-xs text-cinza">
+                          Série {a.serie} {a.acao === "tirar" ? "a menos" : "a mais"}: {a.motivo}
+                        </p>
+                      ))}
+                    </div>
                   )}
                 </div>
 

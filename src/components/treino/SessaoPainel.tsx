@@ -1,26 +1,30 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { alternarConclusao } from "@/lib/actions/conclusoes";
 import { criarObservacao } from "@/lib/actions/observations";
 import type { ItemRoteiro, UnidadeRegistravel } from "@/lib/planilha/parseTreino";
-import { sugerirMetricas } from "@/lib/planilha/sugerirMetrica";
+import { ehIsometria, sugerirMetricas } from "@/lib/planilha/sugerirMetrica";
+import { CHAVE_ATIVO, arrumarAtivo, definirNaTela, idDoExercicio, type TreinoAtivo } from "@/lib/treino/ativo";
 import {
+  SEM_DESCANSO,
+  arrumarDescanso,
   chaveDescanso,
-  continuar as continuarDescanso,
-  gravarDescanso,
-  lerDescanso,
   novoDescanso,
   passouMs,
-  pausar as pausarDescanso,
+  segundosParaGravar,
   type DescansoSalvo,
 } from "@/lib/treino/descanso";
+import { detalheDe, type DetalheExercicio, type DetalhesMapa } from "@/lib/treino/detalhes";
+import { gravarGuardado, lerGuardado, useGuardado } from "@/lib/treino/guardado";
+import { exercicioFeito } from "@/lib/treino/ordem";
 import {
+  HORAS_ENTRE_PERIODOS,
+  SEM_PERIODOS,
+  arrumarPeriodos,
   chavePeriodos,
   dividirEmPeriodos,
   semEstimativa,
-  gravarPeriodos,
-  lerPeriodos,
   type EstadoPeriodos,
 } from "@/lib/treino/periodos";
 import { salvarFeedbackSessao, salvarHorarioSessao } from "@/lib/actions/sessao";
@@ -30,7 +34,7 @@ import type { FeedbackSessao } from "@/lib/treino/logs";
 import type { RecenteSessao } from "@/lib/treino/historico";
 import type { SessaoTela } from "@/lib/treino/montarSessoes";
 import {
-  detectarNumeroSeries,
+  chaveRegistro,
   formatarNumero,
   normalizarRotulo,
   novoRecorde,
@@ -44,20 +48,12 @@ import {
 } from "@/lib/treino/registros";
 import { ExercicioCard } from "./ExercicioCard";
 import { CronometroBloco } from "./CronometroBloco";
-import { TimerDescanso } from "./TimerDescanso";
+import { EscolhaDor, Folha } from "./FechamentoPartes";
 
 function ehTiroDaPlanilha(unidade: UnidadeRegistravel): boolean {
-  return sugerirMetricas(unidade.rotulo, unidade.detalhe).opcoes[0] === "tempo_seg";
-}
-
-// Exercício feito: todas as séries/tiros previstos registrados (ou, se é
-// registro único — corrida, distância —, um registro).
-function exercicioFeito(unidade: UnidadeRegistravel, salvos: Record<number, unknown>): boolean {
-  const n = Object.keys(salvos).length;
-  if (n === 0) return false;
-  const opcao = sugerirMetricas(unidade.rotulo, unidade.detalhe).opcoes[0];
-  const porSerie = opcao === "kg" || opcao === "corporal" || opcao === "tempo_seg";
-  return !porSerie || n >= Math.max(1, detectarNumeroSeries(unidade.detalhe || unidade.rotulo));
+  return (
+    sugerirMetricas(unidade.rotulo, unidade.detalhe).opcoes[0] === "tempo_seg" && !ehIsometria(unidade.rotulo)
+  );
 }
 
 // Fora do componente: o verificador acha que ler o relógio é durante o desenho.
@@ -65,8 +61,12 @@ function agoraMs(): number {
   return Date.now();
 }
 
-const SEM_DESCANSO: DescansoSalvo = { timer: null, pendente: null };
-const SEM_PERIODOS: EstadoPeriodos = { liberadas: [], recolhidas: [], cronos: {} };
+const horaDe = (ms: number) =>
+  new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+// "1º período – Musculação A" -> "1º período".
+const nomeCurto = (titulo: string | null | undefined, reserva: string) =>
+  (titulo ? semEstimativa(titulo) : reserva).split(/\s+[–—-]\s+/)[0];
 
 function Numero({ valor, rotulo, destaque }: { valor: string; rotulo: string; destaque?: string }) {
   return (
@@ -103,7 +103,7 @@ function Escala({
       <legend className="flex w-full items-baseline justify-between gap-3">
         <span className="rotulo text-ink">
           {rotulo}
-          {opcional && <span className="text-cinza"> · opcional</span>}
+          {opcional && <span className="text-cinza"> (opcional)</span>}
         </span>
         <span className="text-xs text-cinza">{ajuda}</span>
       </legend>
@@ -142,6 +142,8 @@ export function SessaoPainel({
   onRegistro,
   onConcluida,
   onFeedback,
+  detalhes,
+  onDetalhe,
 }: {
   planoId: string;
   sessao: SessaoTela;
@@ -159,6 +161,9 @@ export function SessaoPainel({
   onRegistro: (itemIndex: number, serie: number, registro: RegistroExercicio | null) => void;
   onConcluida: (concluida: boolean) => void;
   onFeedback: (feedback: FeedbackSessao) => void;
+  // Observações, trocas, aquecimento e ajustes de série de cada exercício.
+  detalhes: DetalhesMapa;
+  onDetalhe: (itemIndex: number, detalhe: DetalheExercicio) => Promise<string>;
 }) {
   const [data, setData] = useState(() => {
     const hoje = hojeLocalIso();
@@ -167,47 +172,48 @@ export function SessaoPainel({
   // Cronômetro de descanso + descanso encerrado que vai junto com a próxima
   // série. Fica guardado no aparelho: recarregar a página não perde.
   const chaveDesc = chaveDescanso(planoId, sessao.chave);
-  const [descanso, setDescanso] = useState<DescansoSalvo>(() =>
-    typeof window === "undefined" ? SEM_DESCANSO : lerDescanso(chaveDesc),
-  );
-  const descansoRef = useRef(descanso);
-  function aplicarDescanso(v: DescansoSalvo) {
-    descansoRef.current = v;
-    setDescanso(v);
-    gravarDescanso(chaveDesc, v);
+  // Quem desenha o cronômetro é a ilha (IlhaTreino), em qualquer aba.
+  const lerDesc = () => lerGuardado<DescansoSalvo>(chaveDesc, SEM_DESCANSO, arrumarDescanso);
+  function aplicarDescanso(v: DescansoSalvo | null) {
+    gravarGuardado(chaveDesc, v);
   }
-  const timer = descanso.timer;
-  function setTimer(v: null) {
-    aplicarDescanso({ timer: v, pendente: null });
+  function seguir(muda: Partial<TreinoAtivo>) {
+    const atual = lerGuardado<TreinoAtivo | null>(CHAVE_ATIVO, null, arrumarAtivo);
+    const base =
+      atual && atual.planoId === planoId && atual.sessao === sessao.chave
+        ? atual
+        : { planoId, sessao: sessao.chave, parte: 0, item: null, minimizado: false };
+    gravarGuardado<TreinoAtivo>(CHAVE_ATIVO, { ...base, titulo: sessao.titulo || sessao.rotulo, ...muda });
   }
-  function iniciarDescanso(alvo: number, titulo: string) {
-    aplicarDescanso({ timer: novoDescanso(alvo, titulo, agoraMs()), pendente: null });
+  function pararDeSeguir() {
+    const atual = lerGuardado<TreinoAtivo | null>(CHAVE_ATIVO, null, arrumarAtivo);
+    if (atual?.planoId === planoId && atual.sessao === sessao.chave) gravarGuardado(CHAVE_ATIVO, null);
   }
-  // "Encerrar": o descanso acaba aqui; o tempo vai junto na próxima série.
+  // O descanso acaba aqui; o tempo vai junto na próxima série.
   function encerrarDescanso() {
-    const v = descansoRef.current;
-    if (!v.timer) return;
-    aplicarDescanso({ timer: null, pendente: Math.round(passouMs(v.timer, agoraMs()) / 1000) });
+    const v = lerDesc();
+    if (v.timer) aplicarDescanso({ timer: null, pendente: segundosParaGravar(passouMs(v.timer, agoraMs())) });
   }
   // Chamado ao gravar uma série nova: devolve o descanso medido e limpa.
   function obterDescanso(): number | null {
-    const v = descansoRef.current;
-    const seg = v.pendente ?? (v.timer ? Math.round(passouMs(v.timer, agoraMs()) / 1000) : null);
-    if (v.pendente !== null || v.timer) aplicarDescanso(SEM_DESCANSO);
+    const v = lerDesc();
+    const seg = v.pendente ?? (v.timer ? segundosParaGravar(passouMs(v.timer, agoraMs())) : null);
+    if (v.pendente !== null || v.timer) aplicarDescanso(null);
     return seg;
   }
 
+  // Diz pra ilha que esta sessão está na tela.
+  useEffect(() => {
+    definirNaTela(`${planoId}|${sessao.chave}`);
+    return () => definirNaTela(null);
+  }, [planoId, sessao.chave]);
+
   // Períodos (1º/2º) e cronômetro geral de cada um.
   const chavePer = chavePeriodos(planoId, sessao.chave);
-  const [periodos, setPeriodos] = useState<EstadoPeriodos>(() =>
-    typeof window === "undefined" ? SEM_PERIODOS : lerPeriodos(chavePer),
-  );
-  const periodosRef = useRef(periodos);
+  const periodos = useGuardado<EstadoPeriodos>(chavePer, SEM_PERIODOS, arrumarPeriodos);
+  const lerPer = () => lerGuardado<EstadoPeriodos>(chavePer, SEM_PERIODOS, arrumarPeriodos);
   function aplicarPeriodos(muda: (v: EstadoPeriodos) => EstadoPeriodos) {
-    const novo = muda(periodosRef.current);
-    periodosRef.current = novo;
-    setPeriodos(novo);
-    gravarPeriodos(chavePer, novo);
+    gravarGuardado(chavePer, muda(lerPer()));
   }
   function mudarCrono(indice: number, acao: "iniciar" | "pausar" | "continuar" | "zerar") {
     const agora = agoraMs();
@@ -221,7 +227,12 @@ export function SessaoPainel({
         cronos[indice] = { ...c, pausadoMs: c.pausadoMs + (agora - c.pausadoEm), pausadoEm: null };
       return { ...v, cronos };
     });
+    if (acao === "iniciar" || acao === "continuar") seguir({ parte: indice });
   }
+  // Treino de um dia que já passou abre no modo "já fiz": sem cronômetros.
+  const depois = periodos.modo ? periodos.modo === "depois" : !concluida && !!sessao.data && sessao.data < hojeLocalIso();
+  // Aviso no fim de um período ou do treino.
+  const [folha, setFolha] = useState<{ tipo: "periodo"; parte: number } | { tipo: "fim" } | null>(null);
   const [justificando, setJustificando] = useState<number | null>(null);
   const [motivo, setMotivo] = useState("");
   const [erroLiberar, setErroLiberar] = useState("");
@@ -232,6 +243,8 @@ export function SessaoPainel({
   const [esforco, setEsforco] = useState<number | null>(feedback?.esforco ?? null);
   const [sono, setSono] = useState<number | null>(feedback?.sono ?? null);
   const [dor, setDor] = useState<number | null>(feedback?.dor ?? null);
+  const [dorLocal, setDorLocal] = useState(feedback?.dorLocal ?? "");
+  const [dorMomento, setDorMomento] = useState(feedback?.dorMomento ?? "");
   const [avisoCompartilhar, setAvisoCompartilhar] = useState("");
   const dataId = useId();
   // Horário do treino informado pelo atleta (vazio = automático).
@@ -244,12 +257,12 @@ export function SessaoPainel({
   // Ao abrir o "Como foi?": sugere o início pelo cronômetro do 1º bloco e o
   // fim pela hora de agora. O atleta corrige se quiser.
   function abrirFechamento() {
-    const fmt = (ms: number) =>
-      new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
-    const inicios = Object.values(periodosRef.current.cronos).map((c) => c.inicio);
-    if (!horaInicio && inicios.length > 0) setHoraInicio(fmt(Math.min(...inicios)));
-    if (!horaFim) setHoraFim(fmt(agoraMs()));
+    const inicios = Object.values(lerPer().cronos).map((c) => c.inicio);
+    if (!depois && !horaInicio && inicios.length > 0) setHoraInicio(horaDe(Math.min(...inicios)));
+    if (!depois && !horaFim) setHoraFim(horaDe(agoraMs()));
+    setFolha(null);
     setFechando(true);
+    setTimeout(() => document.getElementById(`fim-${sessao.chave}`)?.scrollIntoView({ block: "start" }), 50);
   }
 
   async function guardarHorario() {
@@ -307,10 +320,22 @@ export function SessaoPainel({
   const exerciciosDa = (indice: number) =>
     partes[indice].itens.flatMap(({ item }) => (item.tipo === "exercicio" && !item.geral ? [item.unidade] : []));
   const registrosDe = (u: UnidadeRegistravel) => registrosDoExercicio(registros, sessao.chave, u.itemIndex);
-  const parteFeita = (indice: number) => {
-    const lista = exerciciosDa(indice);
-    return lista.length > 0 && lista.every((u) => exercicioFeito(u, registrosDe(u)));
+  // Mobilidade, trote inicial e alongamento dá pra registrar, mas não seguram
+  // o período aberto.
+  const parteFeita = (indice: number, mapa: RegistroMapa = registros) => {
+    const lista = exerciciosDa(indice).filter((u) => !u.preparo);
+    return (
+      lista.length > 0 &&
+      lista.every((u) =>
+        exercicioFeito(
+          u,
+          registrosDoExercicio(mapa, sessao.chave, u.itemIndex),
+          detalheDe(detalhes, sessao.chave, u.itemIndex).series,
+        ),
+      )
+    );
   };
+  const tudoFeito = (mapa: RegistroMapa) => partes.every((p) => exerciciosDa(p.indice).every((u) => u.preparo) || parteFeita(p.indice, mapa));
   const parteComRegistro = (indice: number) =>
     partes[indice].itens.some(
       ({ item }) => item.tipo === "exercicio" && Object.keys(registrosDe(item.unidade)).length > 0,
@@ -320,6 +345,7 @@ export function SessaoPainel({
   const bloqueada = (indice: number): boolean =>
     indice > 0 &&
     !concluida &&
+    !depois &&
     !periodos.liberadas.includes(indice) &&
     !parteComRegistro(indice) &&
     !(parteFeita(indice - 1) || (!bloqueada(indice - 1) && exerciciosDa(indice - 1).length === 0));
@@ -330,7 +356,7 @@ export function SessaoPainel({
   const atalhos: { rotulo: string; alvo: string }[] = [
     ...(comPeriodos ? partes.map((p) => ({ rotulo: semEstimativa(p.titulo ?? `Parte ${p.indice + 1}`).split(/\s+[–—-]\s+/)[0], alvo: `parte-${sessao.chave}-${p.indice}` })) : []),
     ...(primeiroTiro
-      ? [{ rotulo: "Tiros", alvo: `ex-${sessao.chave}-${primeiroTiro.unidade.itemIndex}` }]
+      ? [{ rotulo: "Tiros", alvo: idDoExercicio(sessao.chave, primeiroTiro.unidade.itemIndex) }]
       : []),
     ...(exercicios.length > 4 || comPeriodos ? [{ rotulo: "Concluir", alvo: `fim-${sessao.chave}` }] : []),
   ];
@@ -359,7 +385,7 @@ export function SessaoPainel({
     fd.set("training_plan_id", planoId);
     fd.set(
       "texto",
-      `[${sessao.rotulo}${sessao.data ? ` · ${dataCurta(sessao.data)}` : ""}] Liberei o ${partes[indice].titulo ?? "próximo período"} antes de terminar o ${anteriorTitulo}. Motivo: ${texto}`,
+      `[${sessao.rotulo}${sessao.data ? `, ${dataCurta(sessao.data)}` : ""}] Liberei o ${partes[indice].titulo ?? "próximo período"} antes de terminar o ${anteriorTitulo}. Motivo: ${texto}`,
     );
     // Libera mesmo se a observação não salvar: o atleta não pode ficar preso.
     await criarObservacao(null, fd).catch(() => null);
@@ -369,11 +395,79 @@ export function SessaoPainel({
     setMotivo("");
   }
 
+  // Registros mais novos que os do desenho: várias séries podem ser gravadas
+  // em sequência antes da tela redesenhar.
+  const registrosAgora = useRef(registros);
+  useEffect(() => {
+    registrosAgora.current = registros;
+  }, [registros]);
+
+  // Exercício feito fora da ordem muda de lugar: guarda onde ele estava na
+  // tela pra rolar junto, e o dedo continua em cima dele.
+  const ancora = useRef<{ id: string; topo: number } | null>(null);
+  const ordemAtual = exercicios.map((e) => e.unidade.itemIndex).join(",");
+  useLayoutEffect(() => {
+    const a = ancora.current;
+    ancora.current = null;
+    const el = a && document.getElementById(a.id);
+    if (a && el) window.scrollBy({ top: el.getBoundingClientRect().top - a.topo, behavior: "instant" });
+  }, [ordemAtual]);
+
   function aoRegistrar(itemIndex: number, serie: number, registro: RegistroExercicio | null) {
-    onRegistro(itemIndex, serie, registro);
-    // Primeira série gravada no bloco: o cronômetro do bloco começa sozinho.
+    const chave = chaveRegistro(sessao.chave, itemIndex, serie);
+    const antes = registrosAgora.current;
+    const novo = registro && { ...registro, criado: antes[chave]?.criado ?? new Date(agoraMs()).toISOString() };
+    const agora = { ...antes };
+    if (novo) agora[chave] = novo;
+    else delete agora[chave];
+    registrosAgora.current = agora;
+
+    if (Object.keys(registrosDoExercicio(antes, sessao.chave, itemIndex)).length === 0) {
+      const id = idDoExercicio(sessao.chave, itemIndex);
+      const el = document.getElementById(id);
+      ancora.current = el && { id, topo: el.getBoundingClientRect().top };
+    }
+    onRegistro(itemIndex, serie, novo);
+    if (!registro) return;
+
     const parte = parteDoItem.get(itemIndex) ?? 0;
-    if (registro && !periodosRef.current.cronos[parte]) mudarCrono(parte, "iniciar");
+    if (!depois && !concluida) {
+      // Primeira série gravada no bloco: o cronômetro do bloco começa sozinho
+      // e o do bloco anterior para.
+      for (const p of partes) if (p.indice !== parte && lerPer().cronos[p.indice]) mudarCrono(p.indice, "pausar");
+      if (!lerPer().cronos[parte]) mudarCrono(parte, "iniciar");
+      seguir({ parte, item: itemIndex });
+    }
+    if (concluida) return;
+    if (tudoFeito(agora) && !tudoFeito(antes)) {
+      setFolha({ tipo: "fim" });
+    } else if (!depois && partes[parte + 1] && parteFeita(parte, agora) && !parteFeita(parte, antes) && !lerPer().juntos[parte + 1]) {
+      setFolha({ tipo: "periodo", parte: parte + 1 });
+    }
+  }
+
+  function aoFazerSerie(alvo: number, titulo: string, ultima: boolean) {
+    // Última série do último exercício: não tem mais pausa.
+    if (tudoFeito(registrosAgora.current)) {
+      aplicarDescanso(null);
+      return;
+    }
+    aplicarDescanso({ timer: novoDescanso(alvo, titulo, agoraMs(), ultima), pendente: null });
+    seguir({ minimizado: false });
+  }
+
+  function escolherPeriodo(parte: number, junto: boolean) {
+    const em = agoraMs();
+    aplicarPeriodos((v) => ({ ...v, juntos: { ...v.juntos, [parte]: { junto, em } } }));
+    setFolha(null);
+    if (junto) {
+      requestAnimationFrame(() => irPara(`parte-${sessao.chave}-${parte}`));
+      return;
+    }
+    // Separado: o 1º período acabou aqui.
+    aplicarDescanso(null);
+    for (const p of partes) if (lerPer().cronos[p.indice]) mudarCrono(p.indice, "pausar");
+    pararDeSeguir();
   }
 
   function desfazer() {
@@ -390,9 +484,10 @@ export function SessaoPainel({
 
   function concluir() {
     setErroConcluir("");
-    setTimer(null);
-    // O treino acabou: para os cronômetros dos blocos.
-    for (const p of partes) if (periodosRef.current.cronos[p.indice]) mudarCrono(p.indice, "pausar");
+    aplicarDescanso(null);
+    // O treino acabou: para os cronômetros dos blocos e some a ilha.
+    for (const p of partes) if (lerPer().cronos[p.indice]) mudarCrono(p.indice, "pausar");
+    pararDeSeguir();
     iniciar(async () => {
       const r = await alternarConclusao(planoId, sessao.chave, false);
       if ("erro" in r) {
@@ -413,8 +508,20 @@ export function SessaoPainel({
           data,
           horaInicio || null,
           horaFim || null,
+          dor ? dorLocal : null,
+          dor ? dorMomento : null,
         );
-        if ("ok" in f) onFeedback({ esforco, sono, dor, data, horaInicio: horaInicio || null, horaFim: horaFim || null });
+        if ("ok" in f)
+          onFeedback({
+            esforco,
+            sono,
+            dor,
+            data,
+            horaInicio: horaInicio || null,
+            horaFim: horaFim || null,
+            dorLocal: dor ? dorLocal : null,
+            dorMomento: dor ? dorMomento : null,
+          });
       }
     });
   }
@@ -429,9 +536,9 @@ export function SessaoPainel({
     ];
     const r = await compartilharResumo({
       titulo: sessao.titulo || sessao.rotulo,
-      subtitulo: `${sessao.rotulo} · ${dataCurta(data)}`,
+      subtitulo: `${sessao.rotulo}, ${dataCurta(data)}`,
       numeros,
-      recordes: listaRecordes.map(([nome, kg]) => `${nome} · ${formatarNumero(kg)} kg`),
+      recordes: listaRecordes.map(([nome, kg]) => `${nome}: ${formatarNumero(kg)} kg`),
     });
     if (r === "baixado") setAvisoCompartilhar("Imagem baixada — é só postar.");
   }
@@ -471,7 +578,8 @@ export function SessaoPainel({
 
     return (
       <ExercicioCard
-        key={`${sessao.chave}-${unidade.itemIndex}`}
+        // Trocou o exercício: o cartão recomeça com os campos do novo.
+        key={`${sessao.chave}-${unidade.itemIndex}-${unidade.rotulo}`}
         planoId={planoId}
         sessionKey={sessao.chave}
         ordem={ordemPorItem.get(unidade.itemIndex) ?? 1}
@@ -492,23 +600,34 @@ export function SessaoPainel({
         leve={!!leve}
         hrefHistorico={item.geral ? undefined : `/atleta/exercicio?nome=${encodeURIComponent(unidade.rotulo)}`}
         onRegistro={(serie, registro) => aoRegistrar(unidade.itemIndex, serie, registro)}
-        onSerieFeita={iniciarDescanso}
+        onSerieFeita={aoFazerSerie}
         obterDescanso={obterDescanso}
-        onComecarSerie={encerrarDescanso}
+        onComecarSerie={() => {
+          encerrarDescanso();
+          const parte = parteDoItem.get(unidade.itemIndex) ?? 0;
+          if (concluida || depois) return;
+          if (!lerPer().cronos[parte]) mudarCrono(parte, "iniciar");
+          seguir({ parte, item: unidade.itemIndex });
+        }}
+        anotacao={item.geral ? undefined : detalheDe(detalhes, sessao.chave, unidade.itemIndex)}
+        onAnotacao={(d) => onDetalhe(unidade.itemIndex, d)}
+        depois={depois}
+        modoTiros={periodos.tiros[unidade.itemIndex]}
+        onModoTiros={(modo) => aplicarPeriodos((v) => ({ ...v, tiros: { ...v.tiros, [unidade.itemIndex]: modo } }))}
       />
     );
   }
 
   return (
-    <section className="animate-subir flex flex-col gap-4">
+    <section className="animate-subir flex flex-col gap-4 pb-20">
       {/* Cabeçalho da sessão com o placar ao vivo */}
       <div className="overflow-hidden rounded-2xl bg-pista text-white">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <p className="rotulo text-tartan">
               {sessao.rotulo}
-              {sessao.data ? ` · ${dataCurta(sessao.data)}` : ""}
-              {sessao.nota ? <span className="text-white/75"> · {sessao.nota}</span> : null}
+              {sessao.data ? `, ${dataCurta(sessao.data)}` : ""}
+              {sessao.nota ? <span className="text-white/75"> {sessao.nota}</span> : null}
             </p>
             <h2 className="font-display mt-1 text-3xl leading-[1.05] font-extrabold break-words uppercase sm:text-4xl">
               {sessao.titulo || sessao.rotulo}
@@ -547,6 +666,38 @@ export function SessaoPainel({
             className="tabular-data min-h-[40px] rounded-lg bg-white/10 px-3 text-sm text-white outline-none [color-scheme:dark] focus:ring-2 focus:ring-tartan"
           />
         </div>
+
+        {!concluida && exercicios.length > 0 && (
+          <div role="radiogroup" aria-label="Quando vai registrar" className="grid grid-cols-2 gap-2 border-t border-white/10 px-5 py-3">
+            {[
+              { modo: "durante" as const, rotulo: "Registrar durante o treino" },
+              { modo: "depois" as const, rotulo: "Já fiz, registrar agora" },
+            ].map((o) => {
+              const on = depois === (o.modo === "depois");
+              return (
+                <button
+                  key={o.modo}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    aplicarPeriodos((v) => ({ ...v, modo: o.modo }));
+                    if (o.modo === "depois") {
+                      aplicarDescanso(null);
+                      for (const p of partes) if (lerPer().cronos[p.indice]) mudarCrono(p.indice, "pausar");
+                      pararDeSeguir();
+                    }
+                  }}
+                  className={`min-h-[48px] rounded-xl px-3 text-sm font-semibold transition-colors ${
+                    on ? "bg-white text-ink" : "bg-white/10 text-white hover:bg-white/20"
+                  }`}
+                >
+                  {o.rotulo}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {leve && !concluida && (
@@ -580,6 +731,8 @@ export function SessaoPainel({
         const feita = parteFeita(parte.indice);
         const recolhida = periodos.recolhidas.includes(parte.indice);
         const crono = periodos.cronos[parte.indice];
+        const combinado = periodos.juntos[parte.indice];
+        const separado = combinado && !combinado.junto && !concluida && !parteComRegistro(parte.indice) ? combinado : null;
         return (
           <section
             key={parte.indice}
@@ -605,12 +758,13 @@ export function SessaoPainel({
                   <span className={`rotulo ${travada ? "text-ink/60" : "text-tartan"}`}>
                     {parte.titulo ? semEstimativa(parte.titulo) : "Treino do dia"}
                   </span>
-                  {travada && <span className="text-xs text-ink/60">· bloqueado</span>}
+                  {travada && <span className="text-xs text-ink/60">bloqueado</span>}
                 </div>
                 {!travada && (
                   <div className="flex items-center gap-1.5">
                     <CronometroBloco
                       crono={crono}
+                      encerrado={concluida || depois}
                       onIniciar={() => mudarCrono(parte.indice, "iniciar")}
                       onPausar={() => mudarCrono(parte.indice, "pausar")}
                       onContinuar={() => mudarCrono(parte.indice, "continuar")}
@@ -647,6 +801,22 @@ export function SessaoPainel({
                     )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {separado && !travada && (
+              <div className="flex flex-col gap-2 rounded-xl bg-sinal/35 px-4 py-3 text-sm text-ink sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Separado do período anterior. Descanse umas {HORAS_ENTRE_PERIODOS} horas: comece a partir das{" "}
+                  <strong className="tabular-nums">{horaDe(separado.em + HORAS_ENTRE_PERIODOS * 3_600_000)}</strong>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => escolherPeriodo(parte.indice, true)}
+                  className="min-h-[48px] shrink-0 rounded-xl bg-white px-4 font-semibold ring-1 ring-ash hover:bg-bone"
+                >
+                  Vou fazer junto
+                </button>
               </div>
             )}
 
@@ -705,7 +875,7 @@ export function SessaoPainel({
               </div>
             ) : recolhida ? (
               <p className="px-1 text-xs text-cinza">
-                {exerciciosDa(parte.indice).length} exercícios · toque em “Mostrar” pra ver.
+                {exerciciosDa(parte.indice).length} exercícios. Toque em “Mostrar” pra ver.
               </p>
             ) : (
               <ul className="flex flex-col gap-2.5">{parte.itens.map(({ item, i }) => desenharItem(item, i))}</ul>
@@ -745,7 +915,7 @@ export function SessaoPainel({
       {concluida ? (
         <div className="animate-subir flex flex-col gap-5 overflow-hidden rounded-2xl bg-pista p-5 text-white sm:p-6">
           <div>
-            <p className="rotulo text-ok">Treino concluído · {dataCurta(data)}</p>
+            <p className="rotulo text-ok-claro">Treino concluído, {dataCurta(data)}</p>
             <p className="font-display mt-1 text-4xl leading-none font-black uppercase">Treino no bolso.</p>
           </div>
 
@@ -826,7 +996,7 @@ export function SessaoPainel({
               <li className="rotulo text-[10px]">★ {listaRecordes.length === 1 ? "Novo recorde" : "Novos recordes"}</li>
               {listaRecordes.map(([nome, kg]) => (
                 <li key={nome} className="font-display text-xl leading-tight font-extrabold">
-                  {nome} · {formatarNumero(kg)} kg
+                  {nome}: {formatarNumero(kg)} kg
                 </li>
               ))}
             </ul>
@@ -865,7 +1035,7 @@ export function SessaoPainel({
 
           <Escala
             rotulo="Esforço"
-            ajuda={esforco ? NOME_ESFORCO[esforco] : "1 = passeio · 10 = no limite"}
+            ajuda={esforco ? NOME_ESFORCO[esforco] : "1 = passeio, 10 = no limite"}
             de={1}
             ate={10}
             valor={esforco}
@@ -873,7 +1043,7 @@ export function SessaoPainel({
           />
           <Escala
             rotulo="Sono da última noite"
-            ajuda="1 = péssimo · 5 = ótimo"
+            ajuda="1 = péssimo, 5 = ótimo"
             de={1}
             ate={5}
             valor={sono}
@@ -882,13 +1052,16 @@ export function SessaoPainel({
           />
           <Escala
             rotulo="Dor"
-            ajuda="0 = nenhuma · 10 = insuportável"
+            ajuda="0 = nenhuma, 10 = insuportável"
             de={0}
             ate={10}
             valor={dor}
             onEscolher={setDor}
             opcional
           />
+          {!!dor && (
+            <EscolhaDor local={dorLocal} momento={dorMomento} onLocal={setDorLocal} onMomento={setDorMomento} />
+          )}
 
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-semibold text-ink">Horário do treino</legend>
@@ -909,7 +1082,9 @@ export function SessaoPainel({
               ))}
             </div>
             <p className="text-xs text-cinza">
-              Já vem preenchido pelo cronômetro e pela hora de agora. Em branco, o site calcula pelos registros.
+              {depois
+                ? "Escreva a hora em que treinou, se lembrar. Pode ficar em branco."
+                : "Já vem preenchido pelo cronômetro e pela hora de agora. Em branco, o site calcula pelos registros."}
             </p>
           </fieldset>
 
@@ -950,17 +1125,20 @@ export function SessaoPainel({
         </div>
       )}
 
-      {timer && (
-        <TimerDescanso
-          key={timer.inicio}
-          estado={timer}
-          onPausar={() => aplicarDescanso({ timer: pausarDescanso(timer, agoraMs()), pendente: null })}
-          onContinuar={() => aplicarDescanso({ timer: continuarDescanso(timer, agoraMs()), pendente: null })}
-          onEncerrar={encerrarDescanso}
-          onAjustar={(delta) =>
-            aplicarDescanso({ timer: { ...timer, alvo: Math.max(15, timer.alvo + delta) }, pendente: null })
-          }
-          onDescartar={() => setTimer(null)}
+      {folha?.tipo === "fim" && (
+        <Folha
+          titulo="Último exercício feito"
+          texto="Está tudo registrado. Quer concluir o treino?"
+          principal={{ rotulo: "Concluir treino", aoTocar: abrirFechamento }}
+          outra={{ rotulo: "Ainda não", aoTocar: () => setFolha(null) }}
+        />
+      )}
+      {folha?.tipo === "periodo" && (
+        <Folha
+          titulo={`${nomeCurto(partes[folha.parte - 1]?.titulo, "Período")} feito`}
+          texto={`Vai fazer o ${nomeCurto(partes[folha.parte]?.titulo, "próximo período")} agora, junto, ou separado? Separado, o ideal é descansar umas ${HORAS_ENTRE_PERIODOS} horas.`}
+          principal={{ rotulo: "Fazer junto", aoTocar: () => escolherPeriodo(folha.parte, true) }}
+          outra={{ rotulo: "Fazer separado", aoTocar: () => escolherPeriodo(folha.parte, false) }}
         />
       )}
     </section>
