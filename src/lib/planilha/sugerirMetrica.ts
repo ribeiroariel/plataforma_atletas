@@ -14,6 +14,8 @@
 // casos o valor enviado ao servidor é a mesma métrica "tempo" (sempre em
 // minutos), só a conversão de exibição/entrada muda.
 
+import { identificarExercicio } from "@/lib/treino/catalogo";
+
 export type Metrica = "kg" | "distancia" | "tempo" | "pace" | "corporal";
 export type OpcaoMetrica = "kg" | "corporal" | "distancia" | "pace" | "tempo_min" | "tempo_seg";
 
@@ -44,12 +46,56 @@ function extrairMetros(texto: string): number | null {
   return m ? Number(m[1].replace(",", ".")) : null;
 }
 
+// Seguram a posição: o que se registra é o tempo de cada série.
+const RE_ISOMETRIA =
+  /\b(prancha(?!.*(toque|dinamic|dinâmic))|isom[eé]tric[oa]|isometria|hollow|wall ?sit|cadeirinha|agachamento na parede|suspens[aã]o na barra)\b/i;
+// Corrida sem tiro: registra o tempo e a distância juntos.
+const RE_CONTINUO =
+  /\b(trote|caminhada|corrida|rodagem|long[aã]o|regenerativ[oa]|bike|bicicleta|esteira|el[ií]ptico|cooper|remo erg[oô]metro)\b|^volta\b/i;
+const RE_SO_TEMPO = /\b(mobilidade|alongamentos?|aquecimento|desaquecimento|volta [àa] calma|soltura|libera[çc][ãa]o|educativos?)\b/i;
+const RE_CARREGAR = /\b(fazendeiro|farmer|tren[óo]|sled)\b/i;
+
+export function ehIsometria(rotulo: string): boolean {
+  return RE_ISOMETRIA.test(rotulo);
+}
+
+// Corrida, trote, caminhada, bicicleta: sem "6x200m" nem "4x10" no texto.
+export function ehContinuo(rotulo: string, detalhe?: string): boolean {
+  if (!RE_CONTINUO.test(rotulo) || RE_CARREGAR.test(rotulo)) return false;
+  if (/^(mobilidade|alongamento)/i.test(rotulo)) return false;
+  return !/\d\s*[x×]\s*\d/.test(`${rotulo} ${detalhe ?? ""}`);
+}
+
+// Duração pedida ("10 min", "1'30''", "3x40s"), em segundos.
+export function duracaoPrescrita(texto: string): number | null {
+  const crono = texto.match(/(\d+)\s*['′’]\s*(\d{1,2})\s*(?:''|"|″|”)/);
+  if (crono) return Number(crono[1]) * 60 + Number(crono[2]);
+  const m = texto.match(/(\d+(?:[.,]\d+)?)\s*(h\b|horas?\b|min|seg|s\b|''|"|″|”|['′’])/i);
+  if (!m) return null;
+  const n = Number(m[1].replace(",", "."));
+  const u = m[2].toLowerCase();
+  if (u.startsWith("h")) return n * 3600;
+  return u.startsWith("min") || /^['′’]$/.test(u) ? n * 60 : n;
+}
+
+// Distância pedida, em km ("8km", "1200m").
+export function distanciaPrescrita(texto: string): number | null {
+  const km = extrairKm(texto);
+  if (km !== null) return km;
+  const m = texto.match(/(\d+(?:[.,]\d+)?)\s*m(?:etros)?\b/i);
+  return m ? Number(m[1].replace(",", ".")) / 1000 : null;
+}
+
 function ehSerieDeCarga(texto: string): boolean {
   return /\b\d+\s*[x×]\s*\d+\b/.test(texto);
 }
 
 export function sugerirMetricas(rotulo: string, detalhe?: string): SugestaoMetrica {
   const texto = `${rotulo ?? ""} ${detalhe ?? ""}`.toLowerCase();
+
+  if (RE_CARREGAR.test(rotulo ?? "")) return { opcoes: ["kg", "tempo_seg", "distancia"] };
+  if (RE_ISOMETRIA.test(rotulo ?? "")) return { opcoes: ["tempo_seg", "corporal", "kg"] };
+  if (ehContinuo(rotulo ?? "", detalhe)) return { opcoes: ["tempo_min", "distancia", "pace"] };
 
   const km = extrairKm(texto);
   if (km !== null) {
@@ -61,7 +107,9 @@ export function sugerirMetricas(rotulo: string, detalhe?: string): SugestaoMetri
     return metros < 1000 ? { opcoes: ["tempo_seg"] } : { opcoes: ["tempo_min", "pace"] };
   }
 
-  if (RE_CORPORAL.test(rotulo ?? "")) {
+  if (RE_SO_TEMPO.test(rotulo ?? "") && !ehSerieDeCarga(texto)) return { opcoes: ["tempo_min"] };
+
+  if (RE_CORPORAL.test(rotulo ?? "") || identificarExercicio(rotulo ?? "").equipamento === "corporal") {
     return { opcoes: ["corporal", "kg"] };
   }
 

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { parseTreino } from "@/lib/planilha/parseTreino";
 import { gruposDaSemana, gruposDosBlocos } from "@/lib/treino/montarSessoes";
 import { buscarFeedbackDoPlano, buscarRegistrosDoPlano, buscarRespostas } from "@/lib/treino/logs";
+import { buscarDetalhesDoPlano } from "@/lib/treino/detalhes";
 import { buscarHistorico, recentesPorExercicio, recordesPorExercicio } from "@/lib/treino/historico";
 import { Recado } from "@/components/treino/Recado";
 import { dataCurta, hojeBrasilIso, tituloDoPlano } from "@/lib/datas";
@@ -42,7 +43,7 @@ export default async function TreinoPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [{ data: arquivo }, { data: downloadUrl }, { data: observacoes }, { data: conclusoes }, registros, feedbacks, historico] =
+  const [{ data: arquivo }, { data: downloadUrl }, { data: observacoes }, { data: conclusoes }, registros, feedbacks, historico, detalhes] =
     await Promise.all([
       supabase.storage.from("training-plans").download(plano.arquivo_url),
       supabase.storage.from("training-plans").createSignedUrl(plano.arquivo_url, 300),
@@ -55,6 +56,7 @@ export default async function TreinoPage({
       buscarRegistrosDoPlano(supabase, plano.id),
       buscarFeedbackDoPlano(supabase, plano.id),
       buscarHistorico(supabase, plano.athlete_id),
+      buscarDetalhesDoPlano(supabase, plano.id),
     ]);
 
   const concluidas = (conclusoes ?? []).map((c) => c.session_key);
@@ -123,6 +125,7 @@ export default async function TreinoPage({
             recordes={recordesPorExercicio(historico)}
             recentes={recentesPorExercicio(historico)}
             feedbacksIniciais={feedbacks}
+            detalhesIniciais={detalhes}
           />
         ) : treino?.tipo === "generico" ? (
           <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-ash">

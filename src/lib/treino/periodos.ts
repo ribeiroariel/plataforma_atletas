@@ -48,35 +48,34 @@ export type EstadoPeriodos = {
   // Partes que o atleta recolheu/abriu à mão.
   recolhidas: number[];
   cronos: Record<number, CronoBloco>;
+  // Fazer este período junto com o anterior ou separado (e quando decidiu).
+  juntos: Record<number, { junto: boolean; em: number }>;
+  // Tiros de cada exercício: cronometrados aqui ou por fora do app.
+  tiros: Record<number, "app" | "fora">;
+  // Registrar durante o treino ou depois de ter feito tudo (null = automático).
+  modo: "durante" | "depois" | null;
 };
 
-const VAZIO: EstadoPeriodos = { liberadas: [], recolhidas: [], cronos: {} };
+export const SEM_PERIODOS: EstadoPeriodos = { liberadas: [], recolhidas: [], cronos: {}, juntos: {}, tiros: {}, modo: null };
+
+// Descanso sugerido entre dois períodos feitos separados.
+export const HORAS_ENTRE_PERIODOS = 6;
 
 export function chavePeriodos(planoId: string, sessionKey: string): string {
   return `periodos:${planoId}:${sessionKey}`;
 }
 
-export function lerPeriodos(chave: string): EstadoPeriodos {
-  try {
-    const bruto = localStorage.getItem(chave);
-    if (!bruto) return VAZIO;
-    const v = JSON.parse(bruto) as Partial<EstadoPeriodos>;
-    return {
-      liberadas: Array.isArray(v.liberadas) ? v.liberadas : [],
-      recolhidas: Array.isArray(v.recolhidas) ? v.recolhidas : [],
-      cronos: v.cronos && typeof v.cronos === "object" ? v.cronos : {},
-    };
-  } catch {
-    return VAZIO;
-  }
-}
-
-export function gravarPeriodos(chave: string, v: EstadoPeriodos): void {
-  try {
-    localStorage.setItem(chave, JSON.stringify(v));
-  } catch {
-    // sem armazenamento: segue só em memória
-  }
+export function arrumarPeriodos(bruto: unknown): EstadoPeriodos {
+  const v = (bruto ?? {}) as Partial<EstadoPeriodos>;
+  const objeto = <T,>(o: T | undefined): T => (o && typeof o === "object" ? o : ({} as T));
+  return {
+    liberadas: Array.isArray(v.liberadas) ? v.liberadas : [],
+    recolhidas: Array.isArray(v.recolhidas) ? v.recolhidas : [],
+    cronos: objeto(v.cronos),
+    juntos: objeto(v.juntos),
+    tiros: objeto(v.tiros),
+    modo: v.modo === "durante" || v.modo === "depois" ? v.modo : null,
+  };
 }
 
 export function tempoDoBloco(c: CronoBloco, agora: number): number {

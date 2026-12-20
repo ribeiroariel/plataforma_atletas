@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buscarDetalhesDoPlano } from "@/lib/treino/detalhes";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { carregarGrupos } from "@/lib/treinador/resumoAtletas";
@@ -36,12 +37,13 @@ export default async function TreinoExecutadoPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [grupos, { data: observacoes }, { data: conclusoes }, registros, feedbacks] = await Promise.all([
+  const [grupos, { data: observacoes }, { data: conclusoes }, registros, feedbacks, detalhes] = await Promise.all([
     carregarGrupos(supabase, plano),
     supabase.from("observations").select("id, texto, data").eq("training_plan_id", plano.id).order("data", { ascending: false }),
     supabase.from("training_completions").select("session_key").eq("training_plan_id", plano.id),
     buscarRegistrosDoPlano(supabase, plano.id),
     buscarFeedbackDoPlano(supabase, plano.id),
+    buscarDetalhesDoPlano(supabase, plano.id),
   ]);
   const respostas = await buscarRespostas(supabase, (observacoes ?? []).map((o) => o.id), user?.id);
   const caminho = `/treinador/atletas/${id}/treinos/${planoId}`;
@@ -82,6 +84,7 @@ export default async function TreinoExecutadoPage({
             hoje={hojeBrasilIso()}
             somenteLeitura
             feedbacksIniciais={feedbacks}
+            detalhesIniciais={detalhes}
           />
         ) : (
           <p className="rounded-2xl bg-white px-5 py-8 text-center text-sm text-cinza ring-1 ring-ash">

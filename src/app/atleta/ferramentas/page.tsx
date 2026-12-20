@@ -6,7 +6,7 @@ export default async function FerramentasPage({
   searchParams: Promise<{ aba?: string }>;
 }) {
   const { aba } = await searchParams;
-  const inicial = aba === "anilhas" || aba === "crono" ? aba : "rm";
+  const inicial = aba === "anilhas" || aba === "crono" || aba === "formatos" ? aba : "rm";
 
   return (
     <div className="flex flex-1 flex-col bg-bone">

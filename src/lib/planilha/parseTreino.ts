@@ -60,7 +60,17 @@ export type TreinoParseado = ModoSemana | ModoBlocos | ModoGenerico;
 //              planilha (ex.: "4x8-10 | RIR 1-2 | desc.: 2-3min"), usada só
 //              pra inferir a métrica plausível (sugerirMetrica.ts) — nunca
 //              exibida sozinha.
-export type UnidadeRegistravel = { itemIndex: number; rotulo: string; detalhe?: string };
+//   preparo -> mobilidade, trote inicial, alongamento... escritos como texto
+//              solto na planilha. Dá pra registrar, mas não é obrigatório pra
+//              fechar o período.
+//   original -> nome que está na planilha, quando o atleta trocou o exercício.
+export type UnidadeRegistravel = {
+  itemIndex: number;
+  rotulo: string;
+  detalhe?: string;
+  preparo?: boolean;
+  original?: string;
+};
 
 // Linha solta (não numerada) que descreve um tiro/intervalo de pista, ex.:
 // "7x200m", "6x400m", "2x500m + 300m", ou com um rótulo antes do número
@@ -86,6 +96,43 @@ const PADRAO_INTERVALO_PISTA = /\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*(km|
 // certo (inclusive o registro "geral" de índice 0 das sessões que antes não
 // tinham nenhum item reconhecido).
 export const INDICE_BASE_COLADO = 100;
+// Mobilidade, trote inicial e parecidos (texto solto): faixa própria também,
+// pelo mesmo motivo.
+export const INDICE_BASE_PREPARO = 200;
+
+const ATIVIDADE =
+  "mobilidade|trotes?|caminhadas?|corridas?|rodagem|aquecimento|alongamentos?|desaquecimento|volta [àa] calma|soltura|libera[çc][ãa]o|educativos?|bicicleta|bike|esteira|el[ií]ptico|pular corda";
+const RE_ATIVIDADE = new RegExp(`^(?:${ATIVIDADE})\\b`, "i");
+const RE_QUANTO = /(\d+(?:[.,]\d+)?(?:\s*(?:-|a)\s*\d+)?\s*(?:min(?:utos?)?|km|voltas?|m|h)\b|\d+\s*['′’](?!['′’]))/i;
+
+// "10 min de trote leve na esteira + 20 min de mobilidade" -> dois itens:
+// "Trote leve na esteira" (10 min) e "Mobilidade" (20 min). Se algum pedaço
+// não parecer atividade de preparo, a linha inteira continua sendo texto.
+function partesDePreparo(texto: string): { rotulo: string; detalhe?: string }[] | null {
+  const pedacos = texto.replace(/[;.]\s*$/, "").split(/\s+\+\s+/).map((p) => p.trim());
+  const itens: { rotulo: string; detalhe?: string }[] = [];
+  for (const pedaco of pedacos) {
+    if (!pedaco || pedaco.length > 70) return null;
+    const antes = pedaco.match(new RegExp(`^${RE_QUANTO.source}\\s*(?:de\\s+)?(.+)$`, "i"));
+    const nome = (antes ? antes[2] : pedaco).trim();
+    const contaVoltas = !!antes && /voltas?/i.test(antes[1]);
+    if (!RE_ATIVIDADE.test(nome) && !contaVoltas) return null;
+    let rotulo = nome;
+    let detalhe = antes?.[1].trim();
+    if (!detalhe) {
+      const depois = nome.match(RE_QUANTO);
+      if (depois) {
+        detalhe = depois[1].trim();
+        // "Mobilidade 10 min" -> "Mobilidade"; com mais texto em volta, fica inteiro.
+        const semQuanto = nome.replace(depois[0], "").replace(/[\s:,–—-]+$/, "").trim();
+        if (nome.endsWith(depois[0])) rotulo = semQuanto;
+      }
+    }
+    if (contaVoltas && !RE_ATIVIDADE.test(nome)) rotulo = `Volta de ${nome}`;
+    itens.push({ rotulo: rotulo[0].toUpperCase() + rotulo.slice(1), ...(detalhe ? { detalhe } : {}) });
+  }
+  return itens;
+}
 
 // "Stiff unilateral com halter: 2x4-5 cada perna, pausa 90'';" -> nome do
 // exercício + a prescrição que vem depois dos dois-pontos.
@@ -96,35 +143,54 @@ function separarNomeEPrescricao(texto: string): { rotulo: string; detalhe?: stri
 }
 
 export function unidadesRegistraveis(sessao: DiaSemana | BlocoSessao): UnidadeRegistravel[] {
-  const itens: UnidadeRegistravel[] = [];
+  const itens = unidadesPorBloco(sessao).flat();
+  return itens.length > 0 ? itens : [unidadeGeral(sessao)];
+}
+
+// As unidades de cada bloco de texto da sessão (lista vazia = só texto).
+function unidadesPorBloco(sessao: DiaSemana | BlocoSessao): UnidadeRegistravel[][] {
   let legados = 0;
   let colados = 0;
-  for (const bloco of sessao.blocos) {
+  const porBloco = sessao.blocos.map((bloco): UnidadeRegistravel[] => {
     if (bloco.tipo === "item-numerado") {
-      itens.push({ itemIndex: legados++, rotulo: bloco.texto, detalhe: bloco.detalhe.join(" ") });
-    } else if (bloco.tipo === "item-lista") {
-      const itemIndex = bloco.colado ? INDICE_BASE_COLADO + colados++ : legados++;
-      itens.push({ itemIndex, ...separarNomeEPrescricao(bloco.texto) });
-    } else if (bloco.tipo === "paragrafo" && PADRAO_INTERVALO_PISTA.test(bloco.texto.trim())) {
-      itens.push({ itemIndex: legados++, rotulo: bloco.texto });
+      return [{ itemIndex: legados++, rotulo: bloco.texto, detalhe: bloco.detalhe.join(" ") }];
     }
-  }
-  if (itens.length > 0) return itens;
+    if (bloco.tipo === "item-lista") {
+      const itemIndex = bloco.colado ? INDICE_BASE_COLADO + colados++ : legados++;
+      return [{ itemIndex, ...separarNomeEPrescricao(bloco.texto) }];
+    }
+    if (bloco.tipo === "paragrafo" && PADRAO_INTERVALO_PISTA.test(bloco.texto.trim())) {
+      return [{ itemIndex: legados++, rotulo: bloco.texto }];
+    }
+    return [];
+  });
+  // Sessão só de texto continua com o registro "geral" de antes.
+  if (porBloco.every((u) => u.length === 0)) return porBloco;
 
+  // A linha de resumo às vezes repete um item da lista ("10 min de trote" e,
+  // embaixo, "-Trote: 10 min"): fica só o da lista.
+  const jaNaLista = new Set(porBloco.flat().map((u) => normalizar(u.rotulo)));
+  let preparos = 0;
+  return porBloco.map((unidades, i) => {
+    const bloco = sessao.blocos[i];
+    // A primeira linha do dia é o título da sessão.
+    if (unidades.length > 0 || bloco.tipo !== "paragrafo" || i === 0) return unidades;
+    const partes = (partesDePreparo(bloco.texto.trim()) ?? []).filter((p) => !jaNaLista.has(normalizar(p.rotulo)));
+    return partes.map((p) => ({
+      itemIndex: INDICE_BASE_PREPARO + preparos++,
+      ...p,
+      preparo: true,
+    }));
+  });
+}
+
+function unidadeGeral(sessao: DiaSemana | BlocoSessao): UnidadeRegistravel {
   const fallback =
     "titulo" in sessao
       ? sessao.titulo
       : (sessao.blocos.find((b) => b.tipo === "paragrafo" || b.tipo === "subtitulo")?.texto ??
         sessao.dia);
-  return [{ itemIndex: 0, rotulo: fallback }];
-}
-
-function ehRegistravel(bloco: BlocoTexto): boolean {
-  return (
-    bloco.tipo === "item-numerado" ||
-    bloco.tipo === "item-lista" ||
-    (bloco.tipo === "paragrafo" && PADRAO_INTERVALO_PISTA.test(bloco.texto.trim()))
-  );
+  return { itemIndex: 0, rotulo: fallback };
 }
 
 // O "roteiro" de uma sessão: os blocos de texto na ordem da planilha, com os
@@ -137,28 +203,24 @@ export type ItemRoteiro =
   | { tipo: "exercicio"; unidade: UnidadeRegistravel; detalhe: string[]; geral: boolean };
 
 export function roteiroDaSessao(sessao: DiaSemana | BlocoSessao): ItemRoteiro[] {
-  const unidades = unidadesRegistraveis(sessao);
+  const porBloco = unidadesPorBloco(sessao);
   const itens: ItemRoteiro[] = [];
-  let indice = 0;
 
-  for (const bloco of sessao.blocos) {
-    if (ehRegistravel(bloco)) {
-      const unidade = unidades[indice++];
-      if (!unidade) continue;
+  sessao.blocos.forEach((bloco, i) => {
+    for (const unidade of porBloco[i]) {
       itens.push({
         tipo: "exercicio",
         unidade,
         detalhe: bloco.tipo === "item-numerado" ? bloco.detalhe : unidade.detalhe ? [unidade.detalhe] : [],
         geral: false,
       });
-    } else {
-      itens.push({ tipo: "texto", bloco });
     }
-  }
+    if (porBloco[i].length === 0) itens.push({ tipo: "texto", bloco });
+  });
 
   // Sessão sem nenhum item listado: a sessão inteira vira um registro só.
-  if (indice === 0 && unidades[0]) {
-    itens.push({ tipo: "exercicio", unidade: unidades[0], detalhe: [], geral: true });
+  if (porBloco.every((u) => u.length === 0)) {
+    itens.push({ tipo: "exercicio", unidade: unidadeGeral(sessao), detalhe: [], geral: true });
   }
   return itens;
 }

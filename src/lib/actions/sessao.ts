@@ -14,7 +14,7 @@ function horaValida(v: string | null | undefined): boolean {
 
 // Coluna que ainda não existe no banco (migração do horário não rodada).
 function faltaColuna(error: { code?: string; message?: string } | null): boolean {
-  return !!error && (error.code === "42703" || error.code === "PGRST204" || /hora_(inicio|fim)/.test(error.message ?? ""));
+  return !!error && (error.code === "42703" || error.code === "PGRST204" || /hora_(inicio|fim)|dor_(local|momento)/.test(error.message ?? ""));
 }
 
 function inteiroEntre(v: number | null, min: number, max: number): boolean {
@@ -33,6 +33,8 @@ export async function salvarFeedbackSessao(
   // Horário informado ("HH:MM"); undefined = não mexe.
   horaInicio?: string | null,
   horaFim?: string | null,
+  dorLocal?: string | null,
+  dorMomento?: string | null,
 ): Promise<Resultado> {
   if (!trainingPlanId) return { erro: "Treino inválido." };
   if (!sessionKey || sessionKey.length > 60) return { erro: "Sessão inválida." };
@@ -64,12 +66,17 @@ export async function salvarFeedbackSessao(
     ...(horaInicio !== undefined ? { hora_inicio: horaInicio } : {}),
     ...(horaFim !== undefined ? { hora_fim: horaFim } : {}),
   };
-  let { error } = await supabase
-    .from("session_feedback")
-    .upsert({ ...base, ...horas }, { onConflict: "training_plan_id,session_key" });
-  // Antes da migração do horário: salva o resto mesmo assim.
-  if (faltaColuna(error) && Object.keys(horas).length > 0) {
-    ({ error } = await supabase.from("session_feedback").upsert(base, { onConflict: "training_plan_id,session_key" }));
+  const dores = {
+    ...(dorLocal !== undefined ? { dor_local: dorLocal?.trim().slice(0, 300) || null } : {}),
+    ...(dorMomento !== undefined ? { dor_momento: dorMomento?.trim().slice(0, 300) || null } : {}),
+  };
+  // Coluna que ainda não existe no banco: salva o resto mesmo assim.
+  let error = null;
+  for (const linha of [{ ...base, ...horas, ...dores }, { ...base, ...horas }, base]) {
+    ({ error } = await supabase
+      .from("session_feedback")
+      .upsert(linha, { onConflict: "training_plan_id,session_key" }));
+    if (!faltaColuna(error)) break;
   }
 
   if (error) {

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BarraAnilhas, LegendaAnilhas } from "./BarraAnilhas";
+import { CronometroFormato } from "@/components/treino/CronometroFormato";
+import { PADRAO_FORMATO } from "@/lib/treino/formatos";
 import {
   ANILHAS_PADRAO,
   arredondarCarga,
@@ -13,12 +15,13 @@ import {
   repsEsperadas,
 } from "@/lib/treino/rm";
 
-type Aba = "rm" | "anilhas" | "crono";
+type Aba = "rm" | "anilhas" | "crono" | "formatos";
 
 const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "rm", rotulo: "Calculadora de RM" },
   { valor: "anilhas", rotulo: "Anilhas" },
   { valor: "crono", rotulo: "Cronômetro" },
+  { valor: "formatos", rotulo: "TABATA, EMOM, AMRAP" },
 ];
 
 function num(v: number, casas = 1) {
@@ -381,7 +384,15 @@ export function Ferramentas({ inicial = "rm" }: { inicial?: Aba }) {
           </button>
         ))}
       </div>
-      {aba === "rm" ? <CalculadoraRM /> : aba === "anilhas" ? <Anilhas /> : <Cronometro />}
+      {aba === "rm" ? (
+        <CalculadoraRM />
+      ) : aba === "anilhas" ? (
+        <Anilhas />
+      ) : aba === "formatos" ? (
+        <CronometroFormato inicial={PADRAO_FORMATO.tabata} livre />
+      ) : (
+        <Cronometro />
+      )}
     </div>
   );
 }

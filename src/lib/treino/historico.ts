@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseTreino, unidadesRegistraveis } from "@/lib/planilha/parseTreino";
+import { buscarTrocas } from "./detalhes";
 import { estimar1RM } from "./rm";
 import { distanciaDoTiro, idSessao, normalizarRotulo, type RecordeExercicio } from "./registros";
 
@@ -43,7 +44,10 @@ export async function nomesDosExercicios(supabase: SupabaseClient, planoIds: str
   const ids = [...new Set(planoIds)];
   const nomes: NomesPorPlano = new Map();
   if (ids.length === 0) return nomes;
-  const { data: planos } = await supabase.from("training_plans").select("id, arquivo_url").in("id", ids);
+  const [{ data: planos }, trocas] = await Promise.all([
+    supabase.from("training_plans").select("id, arquivo_url").in("id", ids),
+    buscarTrocas(supabase, ids),
+  ]);
   await Promise.all(
     (planos ?? []).map(async (plano) => {
       const { data: arquivo } = await supabase.storage.from("training-plans").download(plano.arquivo_url);
@@ -69,6 +73,12 @@ export async function nomesDosExercicios(supabase: SupabaseClient, planoIds: str
       }
     }),
   );
+  // Exercício trocado conta no histórico do que foi feito de verdade.
+  for (const t of trocas) {
+    const sessao = nomes.get(t.plano)?.get(t.sessao);
+    const antes = sessao?.get(t.item);
+    if (antes) sessao!.set(t.item, { ...antes, rotulo: t.nome });
+  }
   return nomes;
 }
 
@@ -112,7 +122,7 @@ export async function buscarHistorico(supabase: SupabaseClient, athleteId: strin
       serie: log.serie,
       kg: Number(log.valor),
       ...(log.reps ? { reps: log.reps } : {}),
-      ...(log.descanso_seg ? { descanso: log.descanso_seg } : {}),
+      ...(log.descanso_seg ? { descanso: Number(log.descanso_seg) } : {}),
     });
     grupo.entradas.set(idEntrada, entrada);
     grupos.set(chave, grupo);
