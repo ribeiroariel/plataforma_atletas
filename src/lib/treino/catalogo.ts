@@ -97,7 +97,7 @@ export type ExercicioCatalogo = { nome: string; equipamento: Equipamento; padrao
 
 const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
   agachamento: {
-    barra: ["Agachamento livre com barra", "Agachamento frontal com barra", "Agachamento com barra baixa", "Agachamento no caixote com barra", "Agachamento com pausa", "Agachamento acima da cabeça (overhead)", "Agachamento sumô com barra", "Agachamento Zercher"],
+    barra: ["Agachamento livre com barra", "Agachamento frontal com barra", "Agachamento com barra baixa", "Agachamento no caixote com barra", "Agachamento com pausa", "Agachamento acima da cabeça (overhead)", "Agachamento sumô com barra"],
     halter: ["Agachamento goblet com halter", "Agachamento com halteres ao lado do corpo", "Agachamento sumô com halter", "Agachamento goblet com calcanhar elevado"],
     kettlebell: ["Agachamento goblet com kettlebell", "Agachamento frontal com dois kettlebells", "Agachamento sumô com kettlebell"],
     livre: ["Agachamento no landmine", "Agachamento com barra hexagonal"],
@@ -134,7 +134,7 @@ const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
     elastico: ["Good morning com elástico"],
   },
   ponte: {
-    barra: ["Elevação de quadril com barra (hip thrust)", "Ponte de glúteo com barra"],
+    barra: ["Elevação de quadril com barra (hip thrust)"],
     halter: ["Elevação de quadril com halter", "Elevação de quadril unilateral com halter"],
     kettlebell: ["Ponte de glúteo com kettlebell"],
     maquina: ["Elevação de quadril na máquina", "Glúteo na máquina (coice)"],
@@ -173,7 +173,7 @@ const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
   panturrilha_pe: {
     barra: ["Panturrilha em pé com barra"],
     halter: ["Panturrilha em pé com halteres", "Panturrilha unilateral com halter"],
-    maquina: ["Panturrilha em pé na máquina", "Panturrilha no leg press", "Panturrilha burrinho (donkey)"],
+    maquina: ["Panturrilha em pé na máquina", "Panturrilha no leg press"],
     smith: ["Panturrilha em pé no Smith"],
     corporal: ["Panturrilha em pé sem carga", "Panturrilha unilateral no degrau"],
   },
@@ -204,7 +204,6 @@ const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
   empurrar_inclinado: {
     barra: ["Supino inclinado com barra"],
     halter: ["Supino inclinado com halteres", "Supino inclinado neutro com halteres"],
-    livre: ["Supino em pé no landmine"],
     maquina: ["Supino inclinado na máquina"],
     smith: ["Supino inclinado no Smith"],
     corporal: ["Flexão de braço com pés elevados"],
@@ -224,13 +223,13 @@ const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
     elastico: ["Crucifixo com elástico"],
   },
   empurrar_alto: {
-    barra: ["Desenvolvimento em pé com barra", "Desenvolvimento sentado com barra", "Push press com barra", "Desenvolvimento por trás da nuca"],
-    halter: ["Desenvolvimento em pé com halteres", "Desenvolvimento sentado com halteres", "Desenvolvimento Arnold", "Desenvolvimento unilateral com halter", "Push press com halteres"],
+    barra: ["Desenvolvimento em pé com barra", "Desenvolvimento sentado com barra", "Push press com barra"],
+    halter: ["Desenvolvimento em pé com halteres", "Desenvolvimento sentado com halteres", "Desenvolvimento unilateral com halter", "Push press com halteres"],
     kettlebell: ["Desenvolvimento com kettlebell", "Desenvolvimento com kettlebell invertido", "Push press com kettlebell"],
     livre: ["Desenvolvimento no landmine ajoelhado"],
     maquina: ["Desenvolvimento na máquina"],
     smith: ["Desenvolvimento no Smith"],
-    corporal: ["Flexão pike", "Flexão em parada de mão"],
+    corporal: ["Flexão em parada de mão"],
     elastico: ["Desenvolvimento com elástico"],
   },
   elevacao_lateral: {
@@ -254,12 +253,12 @@ const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
     elastico: ["Puxada para o rosto com elástico", "Abertura com elástico (pull-apart)"],
   },
   manguito: {
-    halter: ["Rotação externa deitado com halter", "Rotação externa a 90° com halter"],
+    halter: ["Rotação externa a 90° com halter"],
     polia: ["Rotação externa na polia", "Rotação interna na polia"],
     elastico: ["Rotação externa com elástico", "Rotação interna com elástico"],
   },
   remada: {
-    barra: ["Remada curvada com barra", "Remada curvada supinada", "Remada Pendlay", "Remada no banco com barra (seal row)"],
+    barra: ["Remada curvada com barra", "Remada curvada supinada", "Remada no banco com barra (seal row)"],
     halter: ["Remada unilateral com halter (serrote)", "Remada curvada com halteres", "Remada apoiada no banco inclinado com halteres"],
     kettlebell: ["Remada unilateral com kettlebell", "Remada renegada com kettlebell"],
     livre: ["Remada cavalinho no landmine"],
@@ -355,12 +354,12 @@ const LISTA: Record<Padrao, Partial<Record<Equipamento, string[]>>> = {
   lombar: {
     livre: ["Extensão lombar com anilha"],
     maquina: ["Extensão lombar na máquina"],
-    corporal: ["Extensão lombar no banco romano", "Dorsal no GHD", "Superman", "Hiperextensão reversa"],
+    corporal: ["Extensão lombar no banco romano", "Dorsal no GHD", "Superman"],
   },
   olimpico: {
-    barra: ["Arranco (snatch)", "Arranco em suspensão", "Arranco de potência", "Arremesso olímpico (clean and jerk)", "Arremesso de potência (power clean)", "Clean em suspensão", "Puxada alta de arranco", "Puxada de clean", "Jerk"],
-    halter: ["Arranco unilateral com halter", "Clean com halteres"],
-    kettlebell: ["Arranco com kettlebell", "Clean com kettlebell", "Clean e desenvolvimento com kettlebell"],
+    barra: ["Arranco (snatch)", "Arranco em suspensão (hang snatch)", "Arranco de potência (power snatch)", "Arremesso olímpico (clean and jerk)", "Arremesso de potência (power clean)", "Clean em suspensão (hang clean)", "Puxada alta de arranco (snatch high pull)", "Puxada de clean (clean pull)", "Jerk (split jerk)"],
+    halter: ["Arranco unilateral com halter (dumbbell snatch)", "Clean com halteres (dumbbell clean)"],
+    kettlebell: ["Arranco com kettlebell (kettlebell snatch)", "Clean com kettlebell (kettlebell clean)", "Clean e desenvolvimento com kettlebell (clean and press)"],
   },
   balistico: {
     halter: ["Swing com halter"],
